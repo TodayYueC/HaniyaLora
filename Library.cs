@@ -37,18 +37,15 @@ partial class Shell
         create.Click += (_, _) => dlg.DialogResult = true;
         if (dlg.ShowDialog() == true) { P.AddIgnore(); status.Text = "已生成 .loreignore"; if (page == "工作区") Navigate(page); }
     }
-    void Setup()
+    FrameworkElement SetupPanel()
     {
-        var offline = Btn("创建本地仓库", "\uE710", () => Create(true), 1);
-        var remote = Btn("创建远端仓库", "\uE753", () => Create(false));
-        var area = V(Header(P.Name, Btn("项目库", "\uE72B", () => Navigate("项目库")), Btn("打开目录", "\uE8B7", () => Reveal(P.Root))),
-            Gap(Box(V(Gap(Txt("为项目启用版本管理", 21, White, true), 0, 0, 0, 9), Note(P.Root),
-                Gap(Note("可以先离线提交。服务器就绪后，在「服务器」中为 main 创建同 ID 的远端仓库，随后手动推送。"), 0, 18, 0, 22),
-                Actions(offline, remote)), PanelBg, 26), 0, 0, 0, 16),
-            Box(V(Dock(Txt("Unreal Engine 忽略规则", 16, White, true), right: Btn("查看规则", "\uE8A5", Ignore)),
-                Gap(Note("建仓时若没有 .loreignore，将生成 UE 模板。默认排除 Saved、Intermediate、DerivedDataCache 等目录，保留 Content、Source、Config 和插件二进制文件。"), 0, 8))),
-            Gap(Note("已有远端项目请克隆至空目录，避免重复建仓。"), 0, 16), Gap(Actions(Btn("克隆已有仓库", "\uE896", Clone)), 0, 14));
-        main.Content = Gap(Scroll(Gap(area, 20, 14, 20, 22)), -20, -14, -20);
+        var p = P;
+        var folder = Btn("打开目录", "folder", () => Reveal(p.Root), 2);
+        var identity = Dock(V(Txt(p.Name, 22, White, true), Gap(Note(p.Root), 0, 6)), left: Gap(Tile("box", 48), 0, 0, 16), right: folder);
+        var start = Btn("创建本地仓库", "branch", () => Create(true), 1);
+        var buttons = Actions(start, Btn("创建远端仓库", "db", () => Create(false)), Btn("忽略规则", "code", Ignore, 2));
+        var info = Note("项目尚未启用版本管理。创建本地仓库后即可勾选文件、查看差异和提交，以后可以关联服务器。");
+        return V(Gap(identity, 6, 4, 6, 0), Gap(info, 6, 16, 6, 16), Gap(Dock(buttons, right: Btn("克隆仓库", "download", Clone, 2)), 6, 0, 6, 16), Rule());
     }
     string DefaultUrl() => prefs.Server == "" ? "lores://" : prefs.Server + "/" + (current?.Slug ?? "");
     bool Trust(string url) => !url.StartsWith("lore://", StringComparison.OrdinalIgnoreCase) || new Uri(url).IsLoopback ||

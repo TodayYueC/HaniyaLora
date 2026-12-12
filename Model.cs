@@ -180,7 +180,7 @@ static class Lore
     public static async Task<string> Run(string root, string[] args, CancellationToken token)
     {
         var psi = new ProcessStartInfo(Exe) { UseShellExecute = false, WorkingDirectory = root, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
-        psi.Environment["NO_COLOR"] = "1"; psi.Environment["LORE_USER_AGENT"] = "HaniyaLora/1.1";
+        psi.Environment["NO_COLOR"] = "1"; psi.Environment["LORE_USER_AGENT"] = "HaniyaLora/1.2";
         foreach (var a in new[] { "--no-pager", "--non-interactive" }.Concat(args)) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new Exception("无法运行 Lore");
         p.StandardInput.Close();

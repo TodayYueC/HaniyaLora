@@ -123,6 +123,7 @@ partial class Shell : Window
     List<Project> projects = [];
     Project? current;
     Project P => current ?? throw new Exception("请先选择项目。");
+    readonly Border rail;
     readonly ContentControl main = new(), side = new();
     readonly TextBlock crumb = Txt("项目库", 13, Muted), status = Txt("就绪", 12.5, Muted);
     readonly List<string> entries = [];
@@ -157,9 +158,9 @@ partial class Shell : Window
         var toggle = Btn("", Palette.Current.Dark ? "sun" : "moon", ToggleDark, 2, "切换明暗模式");
         var themeBar = H(appearance, toggle, Gap(buttons, 18, 0, 10)); WindowChrome.SetIsHitTestVisibleInChrome(themeBar, true);
         var titleBar = Dock(crumb, left: brand, right: themeBar); titleBar.Height = 64;
-        var rail = Box(side, PanelBg, 12, 32); rail.Width = 182; rail.Margin = new(22, 7, 0, 8);
+        rail = Box(side, PanelBg, 12, 32); rail.Width = 182; rail.Margin = new(22, 7, 0, 8);
         cancel = Btn("停止", "", () => cancellation?.Cancel(), 2); cancel.Visibility = Visibility.Collapsed; cancel.Height = 26; Feedback.SetCurve(cancel, new(12));
-        var foot = Dock(status, left: H(Gap(I("\uE756", 15, Muted), 28, 0, 10), Gap(progress, 0, 0, 10)), right: H(cancel, Gap(Txt("F5   刷新       Ctrl + O   添加项目", 12, Muted), 12, 0, 30)));
+        var foot = Dock(status, left: H(Gap(I("\uE756", 15, Muted), 28, 0, 10), Gap(progress, 0, 0, 10)), right: H(cancel, Gap(Txt("F5   刷新      Ctrl + P   切换项目      Ctrl + O   添加项目", 12, Muted), 12, 0, 30)));
         foot.Height = 42;
         var host = Dock(Gap(main, 30, 6, 30, 10), titleBar, foot, rail);
         StateChanged += (_, _) => host.Margin = new(WindowState == WindowState.Maximized ? 7 : 0);
@@ -169,9 +170,10 @@ partial class Shell : Window
         KeyDown += (_, e) =>
         {
             if (busy || activeSheet != null) return;
+            if (e.Key == Key.P && Keyboard.Modifiers == ModifierKeys.Control) ProjectMenu();
             if (e.Key == Key.F5) { cached.Clear(); if (page == "项目库") Reload(); else Navigate(page); }
             if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control) Add();
-            if (e.Key == Key.Escape) Navigate("项目库");
+            if (e.Key == Key.Escape && page != "工作区") Navigate(current?.Repo == true ? "工作区" : "项目库");
         };
         AllowDrop = true; Drop += (_, e) =>
         {
@@ -190,13 +192,12 @@ partial class Shell : Window
                 try { version = Installer.Find() is string cli ? await Installer.VersionText(cli, token) : "未安装"; }
                 catch { version = "未检测到"; }
             }, false);
-            Navigate("项目库");
-            if (!Version.TryParse(version, out _)) Navigate("偏好设置");
+            Navigate(!Version.TryParse(version, out _) ? "偏好设置" : current != null ? "工作区" : "项目库");
         };
     }
     void Sidebar()
     {
-        var nav = V(); var lower = V();
+        rail.Width = 182; var nav = V(); var lower = V();
         void Item(StackPanel stack, string label, string icon)
         {
             var active = page == label;
@@ -220,14 +221,14 @@ partial class Shell : Window
     {
         if (busy) return;
         Palette.Fade(main); page = next; status.Text = "就绪"; crumb.Text = page + (current != null && page != "项目库" ? "     /     " + P.Name : "");
-        Sidebar();
+        if (next != "工作区" || current == null) Sidebar();
         if (next == "项目库") { Library(); return; }
         if (next == "偏好设置") { Preferences(); return; }
         if (next == "操作日志") { Logs(); return; }
         if (!File.Exists(Lore.Exe)) { Navigate("偏好设置"); return; }
         if (next == "服务器") { Server(); return; }
         if (current == null) { main.Content = V(Header("选择项目"), Box(V(Note("添加 UE 工程或已有的 Lore 仓库即可开始。"), Gap(Actions(Btn("添加项目", "\uE710", Add, 1)), 0, 20)))); return; }
-        if (!P.Repo) { Setup(); return; }
+        if (!P.Repo && next != "工作区") { Navigate("工作区"); return; }
         switch (next)
         {
             case "工作区": Workspace(); break;

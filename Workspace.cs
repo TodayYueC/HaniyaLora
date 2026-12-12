@@ -4,164 +4,19 @@ partial class Shell
 {
     void Sync()
     {
-        if (Confirm("从远端同步", P.Remote + "\n同步可能修改工作文件。请先保存并关闭编辑器，确认本地改动已提交。不会强制重置本地内容。", "同步"))
+        if (Trust(P.Remote) && Confirm("从远端同步", P.Remote + "\n同步可能修改工作文件。请先保存并关闭编辑器，确认本地改动已提交。不会强制重置本地内容。", "同步"))
             Op("同步", ["sync"]);
     }
     void Push()
     {
         if (Trust(P.Remote) && Confirm("推送当前分支", P.Name + "  →  " + P.Remote + "\n当前分支尚未推送的提交将上传至此仓库。", "推送")) Op("推送", ["push"], true, true);
     }
-    void Workspace()
-    {
-        var p = P;
-        var refresh = Btn("", "\uE72C", Workspace, 2, "扫描文件系统  F5");
-        var tools = new List<FrameworkElement> { refresh, Btn("目录", "\uE8B7", () => Reveal(p.Root)) };
-        if (p.Entry != "") tools.Add(Btn("启动 UE", "\uE768", () => Launch(p.Entry)));
-        if (p.Remote != "") { tools.Add(Btn("同步", "\uE895", Sync)); tools.Add(Btn("推送", "\uE898", Push, 1)); }
-        else tools.Add(Btn("关联远端", "\uE753", () => Navigate("服务器")));
-        var headline = Header(p.Name, tools.ToArray());
-        var title = Txt("正在扫描变更…", 15, White, true);
-        var rev = Txt("", 13, Lilac, true);
-        string raw = "";
-        var list = new ListBox { SelectionMode = SelectionMode.Extended, ItemTemplate = (DataTemplate)FindResource("Change") };
-        var filter = Input("", "按文件名、类型、状态筛选"); filter.Width = 192; filter.Padding = new(9, 5, 9, 5); filter.MinHeight = 34;
-        var hint = Gap(Txt("搜索路径、类型或状态", 12, Muted), 11); hint.IsHitTestVisible = false;
-        var search = new Grid(); search.Children.Add(filter); search.Children.Add(hint);
-        var info = Dock(H(title, Gap(rev, 14)), right: Actions(search, Btn("", "\uE9D5", () => ShowText("完整状态", raw), 2, "完整状态")));
-        var empty = Txt("", 14, Muted); empty.HorizontalAlignment = HorizontalAlignment.Center; empty.IsHitTestVisible = false;
-        var area = new Grid(); area.Children.Add(list); area.Children.Add(empty);
-        List<Change> rows = [];
-        void Filter()
-        {
-            var q = filter.Text.Trim();
-            hint.Visibility = q == "" ? Visibility.Visible : Visibility.Collapsed;
-            var data = q == "" ? rows : rows.Where(x => x.Path.Contains(q, StringComparison.OrdinalIgnoreCase) || x.Kind.Contains(q) || x.State.Contains(q) || x.Type.Contains(q)).ToList();
-            list.ItemsSource = data;
-            empty.Text = data.Count == 0 ? (rows.Count > 0 ? "没有匹配的变更" : raw.Contains("No tracked changes") ? "工作区干净，暂无文件变更" : "请查看完整状态") : "";
-        }
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-        timer.Tick += (_, _) => { timer.Stop(); Filter(); };
-        filter.TextChanged += (_, _) => { timer.Stop(); timer.Start(); };
-        void Diff()
-        {
-            if (list.SelectedItem is not Change change) throw new Exception("请先选择文件。");
-            if (change.Path.EndsWith('/')) return;
-            var full = Path.GetFullPath(change.Target, p.Root);
-            var rel = p.Relative(full);
-            var file = new FileInfo(full);
-            if (change.Code == "V" || change.Kind is "关卡" or "资产" || file.Exists && file.Length > 2_000_000)
-            {
-                ShowText("资产信息", rel + "\n" + change.Type + "  ·  " + change.State + (file.Exists ? $"\n{file.Length:N0} 字节\n修改时间  {file.LastWriteTime:g}" : "\n本地文件不存在") + "\n\n大型文件和 UE 二进制资产不加载文本差异。"); return;
-            }
-            Op("工作文件差异", ["diff", "--", rel], false, true, stop: true);
-        }
-        list.PreviewMouseRightButtonUp += (_, e) =>
-        {
-            if (list.SelectedItem is not Change item) return;
-            e.Handled = true;
-            try
-            {
-                string full = Path.GetFullPath(item.Target, p.Root);
-                string path = p.Relative(full);
-                var buttons = V(); var dlg = Modal("文件操作", buttons, 500);
-                void ActionButton(string label, string icon, Action action)
-                {
-                    var b = Btn(label, icon, () => { dlg.Close(); action(); }, 2);
-                    b.HorizontalContentAlignment = HorizontalAlignment.Left; buttons.Children.Add(Gap(b, 0, 4));
-                }
-                buttons.Children.Add(Gap(Note(path), 8, 0, 8, 12));
-                buttons.Children.Add(Gap(Rule(), 0, 0, 0, 6));
-                ActionButton("复制相对路径", "\uE8C8", () => Clipboard.SetText(path));
-                ActionButton("打开所在目录", "\uE8B7", () => Reveal(Path.GetDirectoryName(full.TrimEnd('\\'))!));
-                if (!item.Target.EndsWith('/'))
-                {
-                    ActionButton("查看文件历史", "\uE81C", () => Op("文件历史", ["file", "history", "--", path, "100"], false, true, stop: true));
-                    if (p.Remote != "")
-                    {
-                        ActionButton("查看锁定状态", "\uE72E", () => Op("锁定状态", ["lock", "status", "--", path], false, true, stop: true));
-                        ActionButton("锁定文件", "\uE72E", () => { if (Confirm("锁定文件", path, "锁定")) Op("锁定文件", ["lock", "acquire", "--", path], false, true); });
-                        ActionButton("释放锁", "\uE785", () => { if (Confirm("释放锁", path, "释放")) Op("释放锁", ["lock", "release", "--", path], false, true); });
-                    }
-                }
-                dlg.ShowDialog();
-            }
-            catch (Exception ex) { Error(ex); }
-        };
-        list.MouseDoubleClick += (_, _) => { try { Diff(); } catch (Exception ex) { Error(ex); } };
-        var stage = Btn("暂存所选", "", () => Stage(true, list.SelectedItems.Cast<Change>().ToList()), 3);
-        var unstage = Btn("取消暂存", "", () => Stage(false, list.SelectedItems.Cast<Change>().ToList()));
-        var diff = Btn("差异", "\uE8A5", Diff);
-        stage.IsEnabled = unstage.IsEnabled = diff.IsEnabled = false;
-        list.SelectionChanged += (_, _) =>
-        {
-            var selected = list.SelectedItems.Cast<Change>();
-            stage.IsEnabled = selected.Any(x => !x.Staged); unstage.IsEnabled = selected.Any(x => x.Staged);
-            diff.IsEnabled = list.SelectedItems.Count == 1;
-        };
-        var ops = Dock(Actions(stage, unstage, diff), right: Actions(Btn("忽略规则", "", Ignore, 2), Btn("全部暂存", "\uE73A", () =>
-        {
-            if (Confirm("暂存全部变更", "包含列表过滤掉的文件和新增文件。请先核对忽略规则和完整状态。", "暂存全部")) Op("全部暂存", ["--offline", "stage", "--scan", "--", "."]);
-        })));
-        var changes = Box(Dock(area, V(info, Gap(Rule(), 0, 10, 0, 4)), V(Gap(Rule(), 0, 6, 0, 12), ops)), PanelBg, 15);
-        var draft = Input(drafts.GetValueOrDefault(p.Root, ""), "提交说明"); draft.MaxLength = 4000;
-        var draftHint = Gap(Txt("写下这次修改的内容…", 13, Muted), 14); draftHint.IsHitTestVisible = false;
-        var msg = new Grid(); msg.Children.Add(draft); msg.Children.Add(draftHint);
-        int n = 0;
-        var commit = Btn("本地提交", "\uE73E", () =>
-        {
-            string text = draft.Text.Trim();
-            if (text != "" && Confirm("提交暂存内容", $"将当前暂存区提交至 {p.Name}，不会自动推送。\n\n{text[..Math.Min(240, text.Length)]}", "提交"))
-                Commit(text);
-        }, 1);
-        async void Commit(string text)
-        {
-            if (await Do("提交", async ct => Log("提交", await Lore.Run(p.Root, ["--offline", "commit", "--", text], ct)), false))
-            {
-                drafts.Remove(p.Root); Workspace();
-            }
-        }
-        void Enable() { commit.IsEnabled = n > 0 && draft.Text.Trim().Length > 0; draftHint.Visibility = draft.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; }
-        draft.TextChanged += (_, _) => { drafts[p.Root] = draft.Text; Enable(); }; Enable();
-        var count = Txt("已暂存  0", 13, Green, true);
-        var bottom = Box(Dock(msg, left: Gap(count, 0, 0, 15), right: Gap(commit, 12)), PanelBg, 16);
-        main.Content = Dock(changes, headline, Gap(bottom, 0, 14));
-        Load();
-        async void Load()
-        {
-            if (!await Do("扫描变更", async ct =>
-            {
-                raw = await Lore.Run(p.Root, ["--offline", "status", "--scan"], ct);
-                rows = await Task.Run(() => Change.Parse(raw));
-            })) { title.Text = "未完成扫描，请刷新"; return; }
-            var m = Regex.Match(raw, @"(?m)^On branch (.+) revision (\d+)");
-            rev.Text = m.Success ? $"{m.Groups[1]}    /    R{m.Groups[2]}" : "";
-            n = rows.Count(x => x.Staged); count.Text = "已暂存  " + n; title.Text = $"文件变更   {rows.Count}";
-            Enable(); Filter();
-        }
-    }
-    async void Stage(bool add, List<Change> selected)
-    {
-        try
-        {
-            var paths = selected.Where(x => x.Staged != add).Select(x => x.Target).Distinct().ToArray();
-            if (paths.Length == 0) return;
-            if (paths.Any(x => x.EndsWith('/')) && !Confirm("包含目录", "对目录操作将同时处理其子项，包括未选中的文件。", "继续")) return;
-            foreach (var x in paths) P.Relative(Path.GetFullPath(x, P.Root));
-            var tmp = Path.GetTempFileName();
-            try
-            {
-                await File.WriteAllLinesAsync(tmp, paths);
-                if (await Do(add ? "暂存" : "取消暂存", async ct => Log("更新暂存区", await Lore.Run(P.Root, ["--offline", add ? "stage" : "unstage", "--targets", tmp], ct)), false)) Workspace();
-            }
-            finally { File.Delete(tmp); }
-        }
-        catch (Exception e) { Error(e); }
-    }
-    async void History()
+    void History() => HistoryPanel(main, null);
+    async void HistoryPanel(ContentControl host, Action? pending)
     {
         var list = new ListBox(); var detail = new ContentControl(); var search = Input("", "筛选提交记录");
         var panel = V(Gap(Txt("筛选提交说明或版本号", 13, Muted), 0, 0, 0, 8), Gap(search, 0, 0, 0, 10));
-        var left = Box(Dock(list, panel), PanelBg, 14); left.Width = Math.Max(290, (ActualWidth - 290) * .38);
+        var left = Box(Dock(list, panel), PanelBg, 14); left.Width = Math.Clamp((ActualWidth - 320) * .36, 235, 355);
         var restore = Btn("反向提交", "", () =>
         {
             if (list.SelectedItem is string line && Confirm("撤销此版本的改动", "将尝试创建一个新的反向提交，保留原始历史。请确保工作区干净且编辑器已关闭。\n" + line, "继续"))
@@ -176,12 +31,20 @@ partial class Shell
             if (picker.ShowDialog(this) == true) Op("文件历史", ["file", "history", "--", P.Relative(picker.FileName), "100"], false, true, stop: true);
         });
 
-        main.Content = Dock(Dock(detail, bottom: Gap(Dock(note, right: Actions(check, restore)), 0, 12)), Header("版本历史", fileHistory, Btn("刷新", "\uE72C", History), Btn("工作区", "\uE8B7", () => Navigate("工作区"))), left: Gap(left, 0, 0, 14));
+        var heading = pending == null
+            ? Header("版本历史", fileHistory, Btn("刷新", "refresh", History), Btn("工作区", "folder", () => Navigate("工作区")))
+            : Gap(Dock(Txt("已提交", 17, White, true), left: Gap(Btn("待提交", "chevL", pending, 2), 0, 0, 14),
+                right: Actions(fileHistory, Btn("", "refresh", () => HistoryPanel(host, pending), 2, "刷新历史"))), 0, 0, 0, 14);
+        host.Content = Dock(Dock(detail, bottom: Gap(Dock(note, right: Actions(check, restore)), 0, 12)), heading, left: Gap(left, 0, 0, 14));
         string raw = "";
         check.IsEnabled = restore.IsEnabled = false;
         if (!await Do("读取最近 500 个版本", async ct => raw = await Lore.ReadHistory(P, ["history", "500", "--oneline"], ct))) return;
         var rows = raw.Split('\n').Select(x => x.TrimEnd()).Where(x => Regex.IsMatch(x, @"^\d+ ")).ToList();
-        void Filter() { list.ItemsSource = rows.Where(s => s.Contains(search.Text, StringComparison.OrdinalIgnoreCase)).ToArray(); }
+        void Filter()
+        {
+            list.ItemsSource = rows.Where(s => s.Contains(search.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
+            detail.Content = null; note.Text = "选择版本查看文件变更"; check.IsEnabled = restore.IsEnabled = false;
+        }
         Filter(); search.TextChanged += (_, _) => Filter();
         if (rows.Count == 0) { detail.Content = Box(Note(raw == "" ? "提交后可在这里查看最近 500 个版本。" : raw)); return; }
         async void Show(string line)

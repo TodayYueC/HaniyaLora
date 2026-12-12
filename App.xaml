@@ -91,14 +91,40 @@
    </Track></Grid>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <ControlTemplate x:Key="Grip" TargetType="GridSplitter">
+  <Grid Background="Transparent"><Border Background="{DynamicResource 2A3142}" Width="46" Height="4" CornerRadius="2"/></Grid>
+ </ControlTemplate>
+ <DataTemplate x:Key="Node">
+  <DockPanel Margin="{Binding Indent}" Height="19">
+   <ContentPresenter Content="{Binding Icon}" Margin="0,0,7,0"/>
+   <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+  </DockPanel>
+ </DataTemplate>
+ <DataTemplate x:Key="Delta">
+  <DockPanel LastChildFill="True" Background="{Binding Tone}" MinHeight="23">
+   <TextBlock Text="{Binding Symbol}" Width="26" TextAlignment="Center" Foreground="{Binding Ink}" FontSize="14" VerticalAlignment="Center"/>
+   <TextBlock Text="{Binding Code}" TextWrapping="Wrap" Foreground="{Binding Ink}" FontSize="13" VerticalAlignment="Center" Padding="1,2,4,2"/>
+  </DockPanel>
+ </DataTemplate>
  <DataTemplate x:Key="Change">
-  <Grid Height="23">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="62"/><ColumnDefinition Width="*"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
-   <TextBlock Text="{Binding State}" VerticalAlignment="Center" Foreground="{DynamicResource B8AEFF}" FontSize="12"/>
-   <TextBlock Grid.Column="1" Text="{Binding Type}" Foreground="{DynamicResource A1ABC3}" VerticalAlignment="Center" FontSize="13"/>
-   <TextBlock Grid.Column="2" Text="{Binding Path}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+  <Grid Height="22">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+   <Button Width="26" Height="22" Padding="0" HorizontalAlignment="Left" Tag="Flat" h:Feedback.Curve="6" ToolTip="{Binding State}" AutomationProperties.Name="{Binding State}">
+    <Border x:Name="tick" BorderThickness="1.4" BorderBrush="{DynamicResource A1ABC3}" CornerRadius="5" Width="17" Height="17">
+     <Path x:Name="mark" Visibility="Collapsed" Data="M 3,7 L 6,10 12,4" Stroke="{DynamicResource 191E2B}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+    </Border>
+   </Button>
+   <TextBlock Grid.Column="1" Text="{Binding Type}" VerticalAlignment="Center" Foreground="{DynamicResource B8AEFF}" FontSize="13"/>
+   <TextBlock Grid.Column="2" Text="{Binding Path}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
    <TextBlock Grid.Column="3" Text="{Binding Kind}" Foreground="{DynamicResource A1ABC3}" HorizontalAlignment="Right" FontSize="12" VerticalAlignment="Center"/>
   </Grid>
+  <DataTemplate.Triggers>
+   <DataTrigger Binding="{Binding Staged}" Value="True">
+    <Setter TargetName="tick" Property="Background" Value="{DynamicResource B8AEFF}"/>
+    <Setter TargetName="tick" Property="BorderBrush" Value="{DynamicResource B8AEFF}"/>
+    <Setter TargetName="mark" Property="Visibility" Value="Visible"/>
+   </DataTrigger>
+  </DataTemplate.Triggers>
  </DataTemplate>
 </Application.Resources>
 </Application>
