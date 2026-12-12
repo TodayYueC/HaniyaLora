@@ -7,13 +7,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <AssemblyName>HaniyaLora</AssemblyName>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Authors>TodayYueC</Authors>
     <Product>HaniyaLora</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="Studio.ico;Inter.ttf"/>
-    <None Update="LICENSE;INTER-OFL.txt;LORE-LICENSE.txt;GUIDE.md" CopyToPublishDirectory="PreserveNewest"/>
+    <Resource Include="Studio.ico;Fonts/misans_regular.ttf;Fonts/misans_medium.ttf;Fonts/misans_semibold.ttf"/>
+    <None Update="LICENSE;LORE-LICENSE.txt;GUIDE.md" CopyToPublishDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

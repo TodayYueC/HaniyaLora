@@ -1,6 +1,11 @@
 <Application x:Class="Studio.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:h="clr-namespace:Studio">
 <Application.Resources>
- <Style TargetType="Button">
+ <FontFamily x:Key="MiSans">pack://application:,,,/HaniyaLora;component/Fonts/#MiSans</FontFamily>
+ <Style TargetType="TextBlock">
+  <Setter Property="FontFamily" Value="{StaticResource MiSans}"/>
+  <Setter Property="FontWeight" Value="330"/>
+ </Style>
+ <Style TargetType="Button"><Setter Property="FontFamily" Value="{StaticResource MiSans}"/><Setter Property="FontWeight" Value="380"/>
   <Setter Property="Foreground" Value="{DynamicResource EEF1FA}"/>
   <Setter Property="Padding" Value="17,0"/>
   <Setter Property="Height" Value="44"/>
@@ -39,14 +44,14 @@
    </Setter.Value>
   </Setter>
  </Style>
- <Style TargetType="ToolTip">
+ <Style TargetType="ToolTip"><Setter Property="FontFamily" Value="{StaticResource MiSans}"/><Setter Property="FontWeight" Value="330"/>
   <Setter Property="Foreground" Value="{DynamicResource EEF1FA}"/>
   <Setter Property="HasDropShadow" Value="False"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip">
    <h:Ceramic Mode="Thin" Margin="13" Padding="14,8" CornerRadius="13"><ContentPresenter/></h:Ceramic>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
- <Style TargetType="TextBox">
+ <Style TargetType="TextBox"><Setter Property="FontFamily" Value="{StaticResource MiSans}"/><Setter Property="FontWeight" Value="330"/>
   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Foreground" Value="{DynamicResource EEF1FA}"/><Setter Property="CaretBrush" Value="{DynamicResource EEF1FA}"/>
   <Setter Property="SelectionBrush" Value="{DynamicResource B8AEFF}"/><Setter Property="Padding" Value="13,8"/><Setter Property="MinHeight" Value="43"/>

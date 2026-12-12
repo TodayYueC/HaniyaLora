@@ -25,9 +25,12 @@
 ```powershell
 git clone https://github.com/TodayYueC/HaniyaLora.git
 Set-Location HaniyaLora
+./Get-MiSans.ps1
 dotnet publish ./HaniyaLora.csproj -c Release -o publish
 ./publish/HaniyaLora.exe
 ```
+
+首次构建前请阅读[小米 MiSans 许可协议](https://hyperos.mi.com/font/download)。脚本从小米官方站点下载 MiSans 并核对三种字重的 SHA-256，也可以用 `./Get-MiSans.ps1 -Archive ./MiSans.zip` 指定已下载的官方压缩包。字体随应用内嵌，运行时无需联网获取。
 
 将发布目录复制到其他电脑时，请保留完整目录，并安装 .NET 10 Desktop Runtime。程序使用 WPF，无需 WebView 或 Node.js。
 
@@ -38,6 +41,6 @@ dotnet publish ./HaniyaLora.csproj -c Release -o publish
 ## 许可与致谢
 
 - HaniyaLora 源码采用 [MIT 许可证](LICENSE)，以 [Haniya Relief UI](https://github.com/TodayYueC/haniya-relief-ui) 的设计规范为基础，使用原生 WPF 绘制。
-- [Inter 字体](https://github.com/rsms/inter) 遵循 [SIL Open Font License 1.1](INTER-OFL.txt)。
+- 界面使用 [MiSans 字体](https://hyperos.mi.com/font/download)，字体版权归小米所有，适用独立许可。
 - [Lore 字标及轨道图形](https://github.com/EpicGames/lore/blob/main/docs/assets/icons/Lore_TM_Black_V1.svg) 来自 Epic Games 的 Lore 项目，附有[上游许可](LORE-LICENSE.txt)。Lore CLI 由用户单独安装。
 - HaniyaLora 是独立社区项目，与 Epic Games 无隶属关系。相关名称及商标归各自权利人所有。

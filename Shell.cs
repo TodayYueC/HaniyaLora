@@ -35,7 +35,7 @@ partial class Shell : Window
         Text = s,
         FontSize = size,
         Foreground = B(color),
-        FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+        FontWeight = FontWeight.FromOpenTypeWeight(bold ? 520 : 330),
         TextTrimming = TextTrimming.CharacterEllipsis,
         VerticalAlignment = VerticalAlignment.Center
     };
@@ -74,7 +74,7 @@ partial class Shell : Window
         string fg = kind switch { 1 => "onPrimary", 2 => Muted, 3 => Lilac, _ => White };
         var row = H();
         if (icon != "") row.Children.Add(Gap(I(icon, 20, kind == 0 ? Lilac : fg), 0, 0, text == "" ? 0 : 8));
-        if (text != "") row.Children.Add(Txt(text, 14, fg, kind == 1));
+        if (text != "") { var label = Txt(text, 14, fg, kind == 1); if (kind != 1) label.FontWeight = FontWeight.FromOpenTypeWeight(380); row.Children.Add(label); }
         var b = new Button { Content = row, ToolTip = tip == "" ? null : tip, HorizontalContentAlignment = HorizontalAlignment.Center };
         b.Tag = kind switch { 1 => "Primary", 2 => "Flat", 3 => "Selected", _ => "Thin" };
         if (text == "") b.Width = 44;
@@ -108,7 +108,6 @@ partial class Shell : Window
         Text = value,
         IsReadOnly = true,
         TextWrapping = TextWrapping.Wrap,
-        FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI"),
         FontSize = 13,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         VerticalContentAlignment = VerticalAlignment.Top,
@@ -140,7 +139,7 @@ partial class Shell : Window
     }
     public Shell()
     {
-        Title = "HaniyaLora"; FontFamily = new FontFamily("pack://application:,,,/HaniyaLora;component/./#Inter, Segoe UI, Microsoft YaHei UI"); FontSize = 14;
+        Title = "HaniyaLora"; FontFamily = (FontFamily)FindResource("MiSans"); FontWeight = FontWeight.FromOpenTypeWeight(330); FontSize = 14;
         PreviewMouseDown += (_, _) => Feedback.SetKeyboard(this, false);
         PreviewKeyDown += (_, e) => { if (e.Key is Key.Tab or Key.Left or Key.Right or Key.Down or Key.Up) Feedback.SetKeyboard(this, true); };
         Width = Math.Min(1250, SystemParameters.WorkArea.Width * .94); Height = Math.Min(818, SystemParameters.WorkArea.Height * .94);

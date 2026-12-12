@@ -1,4 +1,4 @@
-# HaniyaLora 1.1.0
+# HaniyaLora 1.1.1
 
 适用于 Windows x64 的独立 Lore 桌面客户端。在发布目录双击 **HaniyaLora.exe** 启动。应用使用 .NET 10 桌面运行时，界面由原生 WPF 控件绘制。
 
@@ -41,6 +41,6 @@
 
 ## 设计与源码
 
-界面依据 [Haniya Relief UI](https://github.com/TodayYueC/haniya-relief-ui) 的原始色板、浮雕参数、手绘路径和动效规范移植。品牌图形使用 [Epic 的 Lore 字标](https://github.com/EpicGames/lore/blob/main/docs/assets/icons/Lore_TM_Black_V1.svg) 中的轨道形元素。HaniyaLora 是独立客户端。Inter 字体和 Lore 的许可文件附于交付目录。
+界面依据 [Haniya Relief UI](https://github.com/TodayYueC/haniya-relief-ui) 的原始色板、浮雕参数、手绘路径和动效规范移植。品牌图形使用 [Epic 的 Lore 字标](https://github.com/EpicGames/lore/blob/main/docs/assets/icons/Lore_TM_Black_V1.svg) 中的轨道形元素。HaniyaLora 是独立客户端。界面使用小米 [MiSans 字体](https://hyperos.mi.com/font/download)，应用已内嵌三种字重。Lore 的许可文件附于交付目录。
 
-源码包解压后，在安装 .NET 10 SDK 的 Windows 设备上运行 `dotnet publish HaniyaLora.csproj -c Release -o publish`。无需 WebView、浏览器或 Node.js。
+源码包解压后，在安装 .NET 10 SDK 的 Windows 设备上先阅读小米字体许可，再使用 PowerShell 运行 `./Get-MiSans.ps1` 获取原版字库，随后运行 `dotnet publish HaniyaLora.csproj -c Release -o publish`。无需 WebView、浏览器或 Node.js。

@@ -16,3 +16,7 @@ projects.json
 *.uproject
 *.uasset
 *.umap
+Fonts/
+MiSans.zip
+MiSans.zip.part
+misans_*.ttf
