@@ -20,6 +20,7 @@ record Project(string Root, string Entry, string Engine)
     public string Config => Path.Combine(Root, ".lore", "config.toml");
     public bool Repo => File.Exists(Config);
     public string Remote => Repo ? Regex.Match(File.ReadAllText(Config), "(?m)^remote_url\\s*=\\s*\"([^\"]*)\"").Groups[1].Value : "";
+    public string Identity => Repo ? Regex.Match(File.ReadAllText(Config), "(?m)^identity\\s*=\\s*\"([^\"]*)\"").Groups[1].Value : "";
     public static Project Open(string path)
     {
         var entry = File.Exists(path) ? Path.GetFullPath(path) : "";
@@ -187,7 +188,7 @@ sealed class Change(bool staged, string code, string path) : System.ComponentMod
         return changes;
     }
 }
-static class Lore
+static partial class Lore
 {
     public static string Exe => Installer.Find() ?? Managed;
     public static string Managed => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "EpicLore", "bin", "lore.exe");
@@ -215,6 +216,7 @@ static class Lore
         token.ThrowIfCancellationRequested();
         var output = stdout.Result; var err = stderr.Result;
         if (p.ExitCode != 0) throw new Exception($"Lore · {p.ExitCode}\n" + (err.Length > 0 ? err : output));
+        if (args.Contains("status") && !args.Contains("--offline") && output != "" && err != "") return output + "\n" + err;
         return output.Length > 0 ? output : err;
     }
     public static string Url(string raw, bool repo)
@@ -245,11 +247,7 @@ static class Lore
         {
             await Run(folder.FullName, ["repository", "create", "--id", id, url], token);
             var config = Path.Combine(folder.FullName, ".lore", "config.toml");
-            var line = File.ReadLines(config).First(x => x.StartsWith("remote_url = "));
-            if (File.ReadAllText(p.Config) != original) throw new Exception("远端已创建，但本地配置已变化。请检查后手动关联。");
-            string suffix = Guid.NewGuid().ToString("N");
-            File.WriteAllText(p.Config + "." + suffix, original.Replace("remote_url = \"\"", line));
-            File.Replace(p.Config + "." + suffix, p.Config, p.Config + "." + suffix + ".bak");
+            SaveConfig(p, original, MergeRemote(original, File.ReadAllText(config)));
         }
         finally { try { folder.Delete(true); } catch (IOException) { } }
     }

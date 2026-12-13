@@ -15,8 +15,7 @@ partial class Shell
         void Login()
         {
             var s = SaveServer(); if (s == "") return;
-            var psi = new ProcessStartInfo(Lore.Exe) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory };
-            psi.ArgumentList.Add("login"); psi.ArgumentList.Add(s); Process.Start(psi);
+            SignIn(s);
             status.Text = "已启动 Lore 官方登录流程。完成后可浏览仓库。";
         }
         var connection = Box(V(Gap(Txt("HaniyaLora 首选服务器", 16, White, true), 0, 0, 0, 10),
@@ -40,9 +39,7 @@ partial class Shell
             }
             else
             {
-                info.Children.Add(Note(P.Remote));
-                info.Children.Add(Gap(Actions(Btn("检查状态", "\uE72C", () => Op("远端状态", ["status", "--revision-only"], false, true, stop: true)),
-                    Btn("同步", "\uE895", Sync), Btn("推送", "\uE898", Push, 1)), 0, 16));
+                ConnectedProject(info, P);
             }
             area.Children.Add(Gap(Box(info), 0, 16));
         }
@@ -55,7 +52,7 @@ partial class Shell
                 var value = Ask("关联新远端", "输入一个尚未使用的仓库地址。此步骤会在服务器上创建空仓库。", "下一步", host.Text.Trim() == "lores://" ? "lores://" : host.Text.TrimEnd('/') + "/" + P.Slug);
                 if (value == null) return;
                 var url = Lore.Url(value, true); if (!Trust(url)) return;
-                if (!Confirm("确认关联", P.Root + "\n→ " + url + "\n将修改 .lore/config.toml 并保留备份。", "创建并关联")) return;
+                if (!Confirm("确认关联", P.Root + "\n→ " + url + "\n将采用服务器登录身份，更新 .lore/config.toml 并保留备份。", "创建并关联")) return;
                 if (await Do("关联远端", ct => Lore.Bind(P, url, ct), false)) { Log("关联远端", url); Server(); }
             }
             catch (Exception e) { Error(e); }

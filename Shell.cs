@@ -234,7 +234,18 @@ partial class Shell : Window
     }
     void Error(Exception ex)
     {
-        status.Text = ex.Message.Split('\n')[0]; Log("失败", ex.Message);
+        Log("失败", ex.Message);
+        if (RemoteState.AuthFailure(ex.Message))
+        {
+            status.Text = "当前身份未登录或登录已过期";
+            string hint = current?.Repo == true && current.Remote != "" ?
+                $"项目身份    {ProjectAccount(current)}\n在「服务器」中登录此服务器。若登录账号与项目身份不同，请选择「切换身份」。" :
+                "在「服务器」中登录目标服务器，然后重试。";
+            var details = Btn("技术详情", "note", () => ShowText("Lore 诊断", ex.Message), 2);
+            Modal(status.Text, Note(hint), 575, action: details).ShowDialog();
+            return;
+        }
+        status.Text = ex.Message.Split('\n')[0];
         ShowText("操作未完成", ex.Message);
     }
     void Log(string op, string text)

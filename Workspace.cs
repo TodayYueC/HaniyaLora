@@ -7,10 +7,6 @@ partial class Shell
         if (Trust(P.Remote) && Confirm("从远端同步", P.Remote + "\n同步可能修改工作文件。请先保存并关闭编辑器，确认本地改动已提交。不会强制重置本地内容。", "同步"))
             Op("同步", ["sync"]);
     }
-    void Push()
-    {
-        if (Trust(P.Remote) && Confirm("推送当前分支", P.Name + "  →  " + P.Remote + "\n当前分支尚未推送的提交将上传至此仓库。", "推送")) Op("推送", ["push"], true, true);
-    }
     void History() => HistoryPanel(main, null);
     async void HistoryPanel(ContentControl host, Action? pending)
     {

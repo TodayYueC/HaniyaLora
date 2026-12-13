@@ -62,7 +62,7 @@ partial class Shell
             await Do("创建仓库", async ct =>
             {
                 if (Directory.Exists(Path.Combine(p.Root, ".lore"))) throw new Exception("目录中已有 .lore，请先检查配置。");
-                string[] args = local ? ["--offline", "--identity", prefs.User, "repository", "create", "--", p.Slug] : ["--identity", prefs.User, "repository", "create", url];
+                string[] args = local ? ["--offline", "--identity", prefs.User, "repository", "create", "--", p.Slug] : ["repository", "create", url];
                 Log("建仓", await Lore.Run(p.Root, args, ct));
                 if (!File.Exists(Path.Combine(p.Root, ".loreignore"))) p.AddIgnore();
             }, false);
@@ -80,7 +80,7 @@ partial class Shell
             var pick = new OpenFolderDialog { Title = "选择空目录作为新工作区" };
             if (pick.ShowDialog(this) != true) return; string dir = pick.FolderName;
             if (Directory.EnumerateFileSystemEntries(dir).Any() || Project.Open(dir).Repo) throw new Exception("需要一个位于其他仓库之外的空目录。");
-            if (await Do("克隆仓库", async ct => Log("克隆", await Lore.Run(AppContext.BaseDirectory, ["--identity", prefs.User, "clone", url, dir], ct)), false)) Choose(Project.Open(dir));
+            if (await Do("克隆仓库", async ct => Log("克隆", await Lore.Run(AppContext.BaseDirectory, ["clone", url, dir], ct)), false)) Choose(Project.Open(dir));
         }
         catch (Exception ex) { Error(ex); }
     }

@@ -20,10 +20,10 @@ partial class Shell
         var block = Box(V(Dock(H(Gap(Art.Mark(true, 29), 0, 0, 16), Txt("CLI  " + version, 15, White, true)), right: row), Gap(updateStatus, 0, 16)), PanelBg, 24);
         var theme = Box(V(Txt("外观主题", 17, White, true), Gap(ThemeSelector(), 0, 14)));
         var who = Box(V(Dock(Txt("提交者名称", 15, White, true), right: Actions(name, Btn("保存", "check", () => { if (name.Text.Trim() == "") return; prefs.User = name.Text.Trim(); prefs.Save(); status.Text = "已保存提交者"; }))),
-            Gap(Note("仅用于新建与克隆。已有仓库沿用各自配置。"), 0, 8, 0, 12), Rule(),
+            Gap(Note("仅用于新建离线仓库。远端仓库使用 Lore 登录身份，可在「服务器」中切换。"), 0, 8, 0, 12), Rule(),
             Gap(Dock(Txt("发现 UE 最近项目", 15, White, true), right: Actions(Btn("恢复隐藏的项目", "", () => { prefs.Hidden.Clear(); prefs.Save(); Reload(); }, 2), toggle)), 0, 14)));
         name.Width = 190;
-        var body = Gap(V(block, Gap(theme, 0, 22), Gap(who, 0, 22), Gap(Note("HaniyaLora  1.3.0     ·     Haniya Relief UI     ·     使用 MiSans 字体"), 8, 20)), 18, 15, 18, 22);
+        var body = Gap(V(block, Gap(theme, 0, 22), Gap(who, 0, 22), Gap(Note("HaniyaLora  1.3.1     ·     Haniya Relief UI     ·     使用 MiSans 字体"), 8, 20)), 18, 15, 18, 22);
         main.Content = Dock(Gap(Scroll(body), -18, 0, -18), Header("偏好设置", Btn("Lore 文档", "note", () => Launch("https://epicgames.github.io/lore/"))));
     }
     void Library()
