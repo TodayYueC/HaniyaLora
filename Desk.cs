@@ -21,23 +21,6 @@ partial class Shell
     }
     static string ShortName(string value, int limit) => value.Length <= limit ? value : value[..(limit - 1)] + "…";
 
-    sealed record DiffLine(string Symbol, string Code, Brush Tone, Brush Ink);
-    static IEnumerable<DiffLine> DiffLines(string diff)
-    {
-        bool hunk = false;
-        foreach (var line in diff.Split('\n').Take(500))
-        {
-            if (line.StartsWith("@@"))
-            {
-                hunk = true;
-                yield return new("…", line.Trim('@', ' '), B(Clear), B(Muted));
-            }
-            else if (!hunk && (line.StartsWith("--- ") || line.StartsWith("+++ "))) continue;
-            else if (hunk && line.StartsWith('+')) yield return new("+", line[1..], B("addedBg"), B("added"));
-            else if (hunk && line.StartsWith('-')) yield return new("−", line[1..], B("removedBg"), B("removed"));
-            else if (hunk) yield return new("", line.StartsWith(' ') ? line[1..] : line, B(Clear), B(White));
-        }
-    }
     void Workspace()
     {
         var p = P;
@@ -55,18 +38,15 @@ partial class Shell
         }
         var changes = new ListBox { SelectionMode = SelectionMode.Extended, ItemTemplate = (DataTemplate)FindResource("Change") };
         var tree = new ListBox { ItemTemplate = (DataTemplate)FindResource("Node") };
-        var preview = Output("");
-        preview.MinHeight = 0; preview.Padding = new(10, 5, 10, 5);
-        var outputHost = new ContentControl { Content = preview, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-        var fileName = Txt("文件预览", 14, White, true);
         var filter = Input(state.Query, "搜索变更  Ctrl + F"); filter.MinHeight = 36; filter.Width = 174;
         var hint = Gap(Txt("搜索变更   Ctrl + F", 12, Muted), 15); hint.IsHitTestVisible = false;
         var search = new Grid(); search.Children.Add(filter); search.Children.Add(hint);
         var empty = Txt("正在扫描…", 14, Muted); empty.HorizontalAlignment = HorizontalAlignment.Center; empty.IsHitTestVisible = false;
         var area = new Grid(); area.Children.Add(changes); area.Children.Add(empty);
         List<Change> rows = [], visible = [];
-        string raw = "", previewPath = "";
-        CancellationTokenSource? reading = null;
+        string raw = "";
+        var queue = new Queue<(bool add, string[] paths)>();
+        bool writing = false;
         int browseId = 0;
         bool rebinding = false;
         var title = Txt("待提交", 17, White, true);
@@ -96,7 +76,7 @@ partial class Shell
             toolbar.Add(Tool("推送", "upload", Push, 0));
             toolbar.Add(Tool("", "lock", () => Navigate("文件锁"), 2, "文件锁"));
         }
-        else if (managed) toolbar.Add(Tool("关联远端", "link", () => Navigate("服务器")));
+        else if (managed) toolbar.Add(Tool("本地仓库", "db", () => Navigate("服务器"), 2, "本地可提交。UE 联机需关联 Lore 服务器"));
         if (p.Entry != "") toolbar.Add(Tool("启动 UE", "play", () => Launch(p.Entry), 0));
         var header = Dock(managed ? rev : Txt("本地工作区", 21, White, true), right: Actions(toolbar.ToArray()));
         rev.HorizontalAlignment = HorizontalAlignment.Left;
@@ -107,44 +87,30 @@ partial class Shell
         var bar = Dock(H(title, Gap(included, 10), Gap(history, 6)), right: H(search, clear, more));
         var add = Tool("加入所选", "plus", () => { });
         var remove = Tool("移出所选", "minus", () => { });
-        var select = Tool("全选可见", "check", () => { changes.SelectAll(); changes.Focus(); }, 2, "选中当前筛选的所有行  Ctrl + A");
+        var select = Tool("全选", "check", () => { }, 2, "勾选当前列表中的全部变更  Ctrl + A");
+        var master = Tool("", "", () => { }, 2, "全选当前列表");
+        master.Width = 30; master.Height = 29; master.HorizontalAlignment = HorizontalAlignment.Left;
+        Feedback.SetCurve(master, new(6));
+        var box = new Border { Width = 17, Height = 17, CornerRadius = new(5), BorderThickness = new(1.4) };
+        master.Content = box;
+        var selectedCount = Txt("", 12, Muted);
+        var selectionTools = H(add, remove);
         var submit = Tool("提交…", "send", () => { }, 1); submit.IsEnabled = false;
-        var ops = Dock(H(select, add, remove), right: submit);
-        var fileHistory = Tool("文件历史", "clock", FileHistory);
-        var reveal = Tool("", "folder", RevealFile, 2, "定位文件");
-        var expand = Tool("", "expand", () => ShowText(previewPath, preview.Text), 2, "展开预览");
-        var lockFile = Tool("加锁", "lock", () => Lock(true));
-        var unlock = Tool("解锁", "key", () => Lock(false));
-        var detailTools = online ? H(fileHistory, lockFile, unlock, reveal, expand) : H(fileHistory, reveal, expand);
-        var previewBox = Dock(outputHost, Gap(Dock(fileName, right: detailTools), 0, 0, 0, 6));
-        var columns = Dock(location, right: Tool("忽略规则", "code", Ignore));
-        var upper = Dock(area, V(bar, columns, Rule()), V(Gap(Rule(), 0, 5, 0, 8), ops));
-        var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3.5, GridUnitType.Star), MinHeight = 212 });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 104 });
-        var split = new GridSplitter
+        var ops = Dock(H(select, Gap(selectedCount, 9), Gap(selectionTools, 10)), right: submit);
+        var diff = Tool("Diff", "code", () => { }, 0, "查看当前工作文件与本地版本的差异  Ctrl + D");
+        var columns = Dock(location, right: H(diff, Gap(Tool("忽略规则", "sliders", Ignore), 10)));
+        var labels = new Grid { Height = 32, Margin = new(11, 0, 11, 0) };
+        foreach (var w in new[] { 36, 58, 0, 58 }) labels.ColumnDefinitions.Add(new ColumnDefinition { Width = w == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+        var names = new[] { "勾选", "操作", "文件与路径", "类型" };
+        labels.Children.Add(master);
+        for (int i = 1; i < names.Length; i++)
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Background = Brushes.Transparent,
-            ResizeDirection = GridResizeDirection.Rows,
-            ResizeBehavior = GridResizeBehavior.PreviousAndNext,
-            Focusable = false,
-            Template = (ControlTemplate)FindResource("Grip")
-        };
-        grid.Children.Add(upper); grid.Children.Add(split); Grid.SetRow(split, 1);
-        grid.Children.Add(previewBox); Grid.SetRow(previewBox, 2);
-        if (!managed)
-        {
-            grid.Children.Remove(upper);
-            grid.RowDefinitions[0].Height = GridLength.Auto;
-            grid.RowDefinitions[0].MinHeight = 0;
-            grid.Children.Remove(split);
-            fileHistory.Visibility = Visibility.Collapsed;
-            grid.Children.Add(SetupPanel());
+            var label = Txt(names[i], 12, Muted);
+            if (i == 3) label.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(label, i); labels.Children.Add(label);
         }
-        var board = Box(grid, PanelBg, 16, 23);
+        var upper = Dock(area, V(bar, Gap(columns, 0, 7, 0, 7), Rule(), labels), V(Gap(Rule(), 0, 6, 0, 12), ops));
+        var board = Box(managed ? upper : Dock(V(Gap(Note("双击左侧文件查看内容或属性，右键可定位和复制路径。"), 6, 18)), SetupPanel()), PanelBg, 18, 23);
         var pages = new ContentControl { Content = board }; var lastPalette = Palette.Current;
         var view = Dock(pages, Gap(header, 0, 0, 0, 16));
         main.Content = view;
@@ -154,60 +120,87 @@ partial class Shell
             if (lastPalette != Palette.Current) { Navigate("工作区"); return; }
             pages.Content = board;
             crumb.Text = "工作区     /     " + p.Name;
-            Refresh(false);
+            Motion.Enter(pages); Refresh(false);
         }
         history.Click += (_, _) =>
         {
-            lastPalette = Palette.Current; reading?.Cancel();
+            lastPalette = Palette.Current;
             crumb.Text = "已提交     /     " + p.Name;
-            HistoryPanel(pages, Pending);
+            HistoryPanel(pages, Pending); Motion.Enter(pages);
         };
         all.Click += (_, _) => Scope("");
         fold.Click += (_, _) => { state.Folders.Clear(); Scope(""); Browse(); };
         included.Click += (_, _) => { state.CheckedOnly = !state.CheckedOnly; Filter(); };
         clear.Click += (_, _) => { filter.Clear(); state.CheckedOnly = false; Scope(""); };
+        master.Click += (_, _) => CheckAll();
+        select.Click += (_, _) => CheckAll();
         add.Click += (_, _) => Stage(true, Selected());
         remove.Click += (_, _) => Stage(false, Selected());
         submit.Click += (_, _) => Submit();
         bool Active() => ReferenceEquals(main.Content, view) && current == p;
-        view.Unloaded += (_, _) => { reading?.Cancel(); browseId++; };
+        view.Unloaded += (_, _) => { browseId++; };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        timer.Tick += (_, _) => { timer.Stop(); if (Active()) Filter(); };
+        timer.Tick += (_, _) => { timer.Stop(); if (Active() && !writing) Filter(); };
         filter.TextChanged += (_, _) => { state.Query = filter.Text; timer.Stop(); timer.Start(); };
         view.PreviewKeyDown += (_, e) =>
         {
             if (busy || activeSheet != null) return;
             if (pages.Content != board) { if (e.Key == Key.Escape) { e.Handled = true; Pending(); } return; }
             if (!managed) return;
+            if (e.Key == Key.A && Keyboard.FocusedElement is not TextBox && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                e.Handled = true;
+                CheckAll((Keyboard.Modifiers & ModifierKeys.Shift) == 0);
+                return;
+            }
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { filter.Focus(); filter.SelectAll(); e.Handled = true; }
             if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && submit.IsEnabled) { e.Handled = true; Submit(); }
             if (e.Key == Key.Escape) { e.Handled = true; clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
         };
+        bool ValidFile(Change row) => !row.Target.EndsWith('/');
+        void OpenSelected()
+        {
+            if (!busy && changes.SelectedItems.Count == 1 && changes.SelectedItem is Change row && ValidFile(row))
+                OpenDiff(p, row.Target, row);
+        }
+        diff.Click += (_, _) => OpenSelected();
         tree.SelectionChanged += (_, _) =>
         {
-            if (tree.SelectedItem is Node node)
+            if (rebinding || tree.SelectedItem is not Node node) return;
+            if (pages.Content != board) Pending();
+            if (node.Folder) { Scope(node.Path); return; }
+            var match = rows.FirstOrDefault(x => x.Target.Equals(node.Path, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
             {
-                if (pages.Content != board) Pending();
-                if (node.Folder) Scope(node.Path);
-                else
-                {
-                    var match = rows.FirstOrDefault(x => x.Target.Equals(node.Path, StringComparison.OrdinalIgnoreCase));
-                    if (match != null && visible.Contains(match)) { changes.SelectedItem = match; changes.ScrollIntoView(match); }
-                    else { changes.UnselectAll(); Inspect(node.Path, match); }
-                }
+                if (!visible.Contains(match)) { state.CheckedOnly = false; filter.Clear(); Scope(""); }
+                changes.SelectedItem = match; changes.ScrollIntoView(match);
             }
+            else changes.UnselectAll();
         };
-        tree.PreviewMouseLeftButtonUp += (_, e) =>
+        tree.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (ItemsControl.ContainerFromElement(tree, e.OriginalSource as DependencyObject) is ListBoxItem { Content: Node node } && node.Folder)
-                Toggle(node);
+            if (ItemsControl.ContainerFromElement(tree, e.OriginalSource as DependencyObject) is not ListBoxItem { Content: Node node }) return;
+            if (node.Folder)
+            {
+                e.Handled = true;
+                if (e.ClickCount == 1) { tree.Focus(); Toggle(node); }
+            }
+            else if (e.ClickCount == 2)
+            {
+                e.Handled = true;
+                var match = rows.FirstOrDefault(x => x.Target.Equals(node.Path, StringComparison.OrdinalIgnoreCase));
+                OpenDiff(p, node.Path, match);
+            }
         };
         tree.PreviewKeyDown += (_, e) =>
         {
-            if (tree.SelectedItem is not Node node || !node.Folder) return;
-            if (e.Key == Key.Enter || e.Key == Key.Right && !state.Folders.Contains(node.Path) || e.Key == Key.Left && state.Folders.Contains(node.Path))
+            if (tree.SelectedItem is not Node node) return;
+            if (!node.Folder && e.Key == Key.Enter)
+            { e.Handled = true; OpenDiff(p, node.Path, rows.FirstOrDefault(x => x.Target == node.Path)); return; }
+            if (node.Folder && (e.Key == Key.Enter || e.Key == Key.Right && !node.Open || e.Key == Key.Left && node.Open))
             { e.Handled = true; Toggle(node); }
         };
+        tree.PreviewMouseRightButtonDown += (_, e) => e.Handled = true;
         tree.PreviewMouseRightButtonUp += (_, e) =>
         {
             if (ItemsControl.ContainerFromElement(tree, e.OriginalSource as DependencyObject) is ListBoxItem { Content: Node node })
@@ -215,50 +208,72 @@ partial class Shell
         };
         changes.AddHandler(Button.ClickEvent, new RoutedEventHandler((_, e) =>
         {
-            if (e.OriginalSource is Button { DataContext: Change row }) { e.Handled = true; state.Last = row.Path; Stage(!row.Staged, [row]); }
+            if (e.OriginalSource is Button { DataContext: Change row } tick)
+            { e.Handled = true; Motion.Pop(tick); Stage(!row.Included, [row]); }
         }));
         changes.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Space && !busy && changes.SelectedItems.Count > 0)
-            { e.Handled = true; Stage(Selected().Any(x => !x.Staged), Selected()); }
+            if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            { e.Handled = true; CheckAll((Keyboard.Modifiers & ModifierKeys.Shift) == 0); }
+            else if (e.Key == Key.Space && changes.SelectedItems.Count > 0)
+            { e.Handled = true; var chosen = Selected(); Stage(chosen.Any(x => !x.Included), chosen); }
+            else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) { e.Handled = true; OpenSelected(); }
+            else if (e.Key == Key.Apps && changes.SelectedItem is Change item) { e.Handled = true; FileActions(item.Target); }
         };
         changes.SelectionChanged += (_, _) =>
         {
             if (rebinding) return;
             UpdateSelection();
-            if (changes.SelectedItem is Change item && changes.SelectedItems.Count == 1)
-            { state.Last = item.Path; Inspect(item.Target, item); }
-            else Inspect("", null);
+            if (changes.SelectedItem is Change item)
+            {
+                state.Last = item.Path;
+                if (changes.SelectedItems.Count == 1 && changes.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem row)
+                    Motion.Highlight(row);
+            }
+        };
+        changes.PreviewMouseRightButtonDown += (_, e) =>
+        {
+            if (ItemsControl.ContainerFromElement(changes, e.OriginalSource as DependencyObject) is ListBoxItem { Content: Change row } hit)
+            { e.Handled = true; if (!hit.IsSelected) changes.SelectedItem = row; }
         };
         changes.PreviewMouseRightButtonUp += (_, e) =>
         {
             if (ItemsControl.ContainerFromElement(changes, e.OriginalSource as DependencyObject) is ListBoxItem { Content: Change row })
             { e.Handled = true; FileActions(row.Target); }
         };
-        changes.MouseDoubleClick += (_, e) =>
+        changes.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (changes.SelectedItem is Change row && previewPath == row.Target && expand.IsEnabled)
-                ShowText(previewPath, preview.Text);
+            if (e.ClickCount != 2 || busy || e.OriginalSource is not DependencyObject source) return;
+            if (ItemsControl.ContainerFromElement(changes, source) is not ListBoxItem { Content: Change row }) return;
+            for (var it = source; it is Visual && it is not ListBoxItem; it = VisualTreeHelper.GetParent(it))
+                if (it is Button) { e.Handled = true; return; }
+            e.Handled = true;
+            if (ValidFile(row)) OpenDiff(p, row.Target, row);
+            else Scope(row.Target.TrimEnd('/'));
         };
-        SetPreview("", "选择文件查看差异或资产信息");
-        UpdateSelection(); Browse();
+        view.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control && pages.Content == board)
+            { e.Handled = true; OpenSelected(); }
+        };
+        UpdateSelection(); UpdateTotals(); Browse();
         if (managed) Refresh(true);
-        else if (p.Entry != "") Inspect(p.Relative(p.Entry), null);
-        else SetPreview("", "在左侧选择文件查看内容。");
-
         List<Change> Selected() => changes.SelectedItems.Cast<Change>().ToList();
         void UpdateSelection()
         {
-            add.IsEnabled = Selected().Any(x => !x.Staged);
-            remove.IsEnabled = Selected().Any(x => x.Staged);
-            select.IsEnabled = visible.Count > 0;
+            var selected = changes.SelectedItems.Cast<Change>();
+            add.IsEnabled = selected.Any(x => !x.Included);
+            remove.IsEnabled = selected.Any(x => x.Included);
+            diff.IsEnabled = changes.SelectedItems.Count == 1 && changes.SelectedItem is Change ch && ValidFile(ch);
+            selectionTools.Visibility = changes.SelectedItems.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            add.Visibility = add.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+            remove.Visibility = remove.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         }
         void Scope(string path)
         {
             Pending(); state.Scope = path; state.Last = "";
             if (path == "") tree.SelectedItem = null;
-            if (!managed) { SetPreview("", path == "" ? "选择文件查看内容。" : path + "/"); return; }
-            Filter();
+            if (managed) { Filter(); Motion.Enter(area, 5); }
         }
         void Toggle(Node n)
         {
@@ -287,41 +302,89 @@ partial class Shell
             try { await Task.Run(() => Visit(p.Root, 0)); }
             catch (Exception ex) { if (Active()) status.Text = ex.Message; }
             if (id != browseId || !Active()) return;
+            rebinding = true;
             tree.ItemsSource = nodes.Select(n => n with { Open = expanded.Contains(n.Path) }).ToList();
             if (focus != null && tree.Items.OfType<Node>().FirstOrDefault(n => n.Path == focus) is Node target)
             { tree.SelectedItem = target; tree.ScrollIntoView(target); }
+            rebinding = false;
         }
 
-        void Filter()
+        void CheckAll(bool? value = null)
+        {
+            if (visible.Count == 0 || (busy && !writing)) return;
+            bool check = value ?? visible.Any(x => !x.Included);
+            Motion.Pop(box);
+            Stage(check, visible, true);
+        }
+        void UpdateTotals()
+        {
+            int n = rows.Count(x => x.Included);
+            int checkedCount = visible.Count(x => x.Included);
+            bool full = visible.Count != 0 && checkedCount == visible.Count;
+            master.IsEnabled = select.IsEnabled = visible.Count > 0;
+            var caption = full ? "取消全选" : "全选";
+            var description = full ? "移出当前列表的所有勾选项  Ctrl + Shift + A" : "勾选当前列表所有项  Ctrl + A";
+            select.Content = H(Gap(I(full ? "minus" : "check", 17, Lilac), 0, 0, 7), Txt(caption, 14, White, true));
+            master.ToolTip = select.ToolTip = description;
+            System.Windows.Automation.AutomationProperties.SetName(master, caption + "当前列表");
+            System.Windows.Automation.AutomationProperties.SetName(select, caption);
+            System.Windows.Automation.AutomationProperties.SetItemStatus(master, full ? "已全选" : checkedCount > 0 ? "部分勾选" : "未勾选");
+            box.BorderBrush = B(checkedCount > 0 ? Lilac : Muted);
+            box.Background = B(checkedCount > 0 ? Lilac : Clear);
+            box.Child = checkedCount > 0 ? I(full ? "check" : "minus", 14, Back) : null;
+            selectedCount.Text = $"{checkedCount} / {visible.Count}";
+            included.Content = Txt("已勾选  " + n, 13, state.CheckedOnly ? Lilac : White, true);
+            included.Tag = state.CheckedOnly ? "Selected" : "Flat";
+            title.Text = "待提交  " + rows.Count;
+            submit.Content = H(Gap(I("send", 17, "onPrimary"), 0, 0, 7), Txt($"提交 {n} 项…", 13, "onPrimary", true));
+            submit.IsEnabled = n > 0 && !writing;
+        }
+        void Filter(bool preserve = false)
         {
             var q = state.Query.Trim();
             hint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             visible = rows.Where(x => (!state.CheckedOnly || x.Staged)
                 && (state.Scope == "" || x.Target.StartsWith(state.Scope + "/", StringComparison.OrdinalIgnoreCase))
                 && (q == "" || x.Path.Contains(q, StringComparison.OrdinalIgnoreCase) || x.Type.Contains(q) || x.Kind.Contains(q))).ToList();
-            int n = rows.Count(x => x.Staged);
-            included.Content = Txt("已勾选  " + n, 13, state.CheckedOnly ? Lilac : White, true);
-            included.Tag = state.CheckedOnly ? "Selected" : "Flat";
-            title.Text = "待提交  " + rows.Count;
-            submit.Content = H(Gap(I("send", 17, "onPrimary"), 0, 0, 7), Txt($"提交 {n} 项…", 13, "onPrimary", true));
-            submit.IsEnabled = n > 0;
+            // A Lore directory target is recursive. Exclude parents of filtered-out rows.
+            if (visible.Count < rows.Count && visible.Any(x => x.Target.EndsWith('/')))
+            {
+                var shown = visible.ToHashSet();
+                var hiddenParents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var row in rows)
+                {
+                    if (shown.Contains(row)) continue;
+                    var path = row.Target.TrimEnd('/');
+                    for (int j = path.LastIndexOf('/'); j > 0; j = path.LastIndexOf('/', j - 1))
+                        hiddenParents.Add(path[..(j + 1)]);
+                }
+                visible.RemoveAll(x => hiddenParents.Contains(x.Target));
+            }
+            UpdateTotals();
             clear.IsEnabled = state.Scope != "" || q != "" || state.CheckedOnly;
             location.Text = (state.Scope == "" ? "整个项目" : state.Scope) + "   /   " + visible.Count + " 项";
             location.ToolTip = state.Scope;
             empty.Text = rows.Count == 0 ? "本地没有待提交的更改" : visible.Count == 0 ? "没有匹配项，按 Esc 清除筛选" : "";
+            var prior = preserve ? Selected().Select(x => x.Target).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+            var scroll = Descendant<ScrollViewer>(changes);
+            var offset = scroll?.VerticalOffset ?? 0;
             rebinding = true;
             changes.ItemsSource = visible;
-            var target = visible.FirstOrDefault(x => x.Path == state.Last) ?? visible.FirstOrDefault(x => x.Kind != "目录") ?? visible.FirstOrDefault();
-            changes.SelectedItem = target;
+            if (prior?.Count > 0)
+            {
+                var keep = visible.Where(x => prior.Contains(x.Target)).ToList();
+                if (keep.Count == visible.Count) changes.SelectAll();
+                else foreach (var item in keep) changes.SelectedItems.Add(item);
+            }
+            if (!preserve) changes.SelectedItem = visible.FirstOrDefault(x => x.Path == state.Last);
             rebinding = false;
             UpdateSelection();
-            if (target != null) { changes.ScrollIntoView(target); Inspect(target.Target, target); }
-            else Inspect("", null);
+            scroll?.ScrollToVerticalOffset(preserve ? offset : 0);
         }
         async void Refresh(bool scan)
         {
             if (!Active() || busy || !managed) return;
-            reading?.Cancel();
+
             if (!await Do(scan ? "扫描文件" : "刷新清单", async ct =>
             {
                 raw = await Lore.Run(p.Root, scan ? ["--offline", "status", "--scan"] : ["--offline", "status"], ct);
@@ -331,116 +394,90 @@ partial class Shell
             var branch = m.Success ? m.Groups[1].Value : "分支";
             rev.Content = H(Gap(I("branch", 18, Lilac), 0, 0, 8), Txt(ShortName(branch, 13) + (m.Success ? "   ·   R" + m.Groups[2].Value : ""), 13, White, true), Gap(I("chevD", 15), 7));
             rev.ToolTip = branch + "  ·  管理分支";
-            Filter();
-        }
-        void SetPreview(string path, string text)
-        {
-            previewPath = path;
-            fileName.Text = path == "" ? "文件预览" : Path.GetFileName(path.TrimEnd('/'));
-            fileName.ToolTip = path;
-            outputHost.Content = preview;
-            preview.Text = text; preview.ScrollToHome();
-            bool file = path != "" && !path.EndsWith('/');
-            fileHistory.IsEnabled = lockFile.IsEnabled = unlock.IsEnabled = managed && file;
-            reveal.IsEnabled = expand.IsEnabled = path != "";
-        }
-        async void Inspect(string path, Change? item)
-        {
-            reading?.Cancel();
-            if (path == "") { SetPreview("", changes.SelectedItems.Count > 1 ? $"已选择 {changes.SelectedItems.Count} 项，按空格批量加入或移出提交清单。" : "点选左侧项目文件查看信息和历史。"); return; }
-            if (path.EndsWith('/')) { SetPreview(path, path + "\n勾选目录会同时处理其子项。"); return; }
-            using var source = reading = new CancellationTokenSource();
-            try
-            {
-                var full = Path.GetFullPath(path, p.Root);
-                var rel = p.Relative(full);
-                var file = new FileInfo(full);
-                string meta = rel + "\n" + (file.Exists ? $"{Bytes(file.Length)}    ·    {file.LastWriteTime:yyyy-MM-dd HH:mm}" : "本地文件不存在");
-                SetPreview(path, meta);
-                if (item?.Code == "V" || file.Exists && file.Length > 2_000_000 ||
-                    Path.GetExtension(rel).ToLowerInvariant() is not (".cpp" or ".h" or ".cs" or ".ini" or ".json" or ".md" or ".txt" or ".uproject" or ".uplugin" or ".usf" or ".ush" or ".py" or ".hpp" or ".xml" or ".loreignore" or ".csv")) return;
-                await Task.Delay(150, source.Token);
-                if (item == null)
-                {
-                    if (file.Exists && file.Length <= 128000 && !rel.Split('/').Any(x => x.StartsWith('.')))
-                    {
-                        var text = await File.ReadAllTextAsync(full, source.Token);
-                        if (Active() && !source.IsCancellationRequested) preview.Text = meta + "\n\n" + text;
-                    }
-                    return;
-                }
-                var diff = await Lore.Run(p.Root, ["--offline", "diff", "--", rel], source.Token);
-                if (!Active() || source.IsCancellationRequested) return;
-                preview.Text = diff == "" ? meta : diff.Length > 60000 ? diff[..60000] + "\n… 预览已截断" : diff;
-                var lines = DiffLines(preview.Text).ToList();
-                if (lines.Count > 0)
-                {
-                    fileName.Text += "   ·   工作文件对比 R" + Regex.Match(raw, @"revision (\d+)").Groups[1].Value;
-                    if (lines.Count >= 495 || diff.Length > 60000) lines.Add(new("…", "部分内容已省略", B(Clear), B(Muted)));
-                    var content = new ItemsControl { ItemsSource = lines, ItemTemplate = (DataTemplate)FindResource("Delta"), FocusVisualStyle = null };
-                    outputHost.Content = new Ceramic { Mode = "Inset", CornerRadius = new(15), Padding = new(10, 9, 8, 9), Child = Scroll(content) };
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { if (Active() && !source.IsCancellationRequested) preview.Text = path + "\n" + ex.Message; }
-            finally { if (reading == source) reading = null; }
-        }
-        void FileHistory() => Op("文件历史", ["file", "history", "--", previewPath, "100"], false, true, stop: true);
-        void RevealFile()
-        {
-            var full = Path.GetFullPath(previewPath, p.Root);
-            Reveal(Directory.Exists(full) ? full : Path.GetDirectoryName(full)!);
-        }
-        void Lock(bool acquire)
-        {
-            var label = acquire ? "锁定文件" : "释放锁";
-            if (Confirm(label, previewPath, label)) Op(label, ["lock", acquire ? "acquire" : "release", "--", previewPath], false, true);
+            Filter(); Motion.Enter(area, 7);
         }
         void FileActions(string path)
         {
-            var buttons = V(Gap(Note(path), 0, 0, 0, 12));
-            var dlg = Modal("文件操作", buttons, 480);
-            void Option(string name, string icon, Action run)
-            {
-                var b = Tool(name, icon, () => { dlg.Close(); run(); });
-                b.HorizontalContentAlignment = HorizontalAlignment.Left;
-                buttons.Children.Add(Gap(b, 0, 4));
-            }
+            if (busy) return;
+            var buttons = V();
             var file = Path.GetFullPath(path, p.Root);
             var change = rows.FirstOrDefault(x => x.Target == path);
-            if (change != null) Option(change.Staged ? "移出提交清单" : "加入提交清单", change.Staged ? "minus" : "plus", () => Stage(!change.Staged, [change]));
-            if (managed && !path.EndsWith('/') && !Directory.Exists(file))
+            var folder = path.EndsWith('/') || Directory.Exists(file);
+            var menu = new Sheet(this, ShortName(Path.GetFileName(path.TrimEnd('/')), 23), buttons, 308, 0, null, Mouse.GetPosition(layers));
+            void Option(string name, string icon, Action run)
+            {
+                var b = Tool(name, icon, () => { menu.Close(); run(); });
+                b.HorizontalContentAlignment = HorizontalAlignment.Left;
+                buttons.Children.Add(Gap(b, 0, 2));
+            }
+            if (!folder) Option(change == null ? "查看文件" : "Diff  ·  查看差异", "code", () => OpenDiff(p, path, change));
+            if (change != null)
+            {
+                var chosen = changes.SelectedItems.Contains(change) ? Selected() : [change];
+                if (chosen.Any(x => !x.Included)) Option("加入提交清单", "plus", () => Stage(true, chosen));
+                if (chosen.Any(x => x.Included)) Option("移出提交清单", "minus", () => Stage(false, chosen));
+            }
+            if (managed && !folder)
             {
                 Option("文件历史", "clock", () => Op("文件历史", ["file", "history", "--", path, "100"], false, true, stop: true));
                 if (online)
                 {
                     Option("锁定状态", "info", () => Op("锁定状态", ["lock", "status", "--", path], false, true, stop: true));
-                    Option("加锁", "lock", () => { Inspect(path, change); Lock(true); });
-                    Option("解锁", "key", () => { Inspect(path, change); Lock(false); });
+                    Option("加锁", "lock", () => { if (Confirm("加锁", path, "加锁")) Op("加锁", ["lock", "acquire", "--", path], false, true); });
+                    Option("解锁", "key", () => { if (Confirm("解锁", path, "解锁")) Op("解锁", ["lock", "release", "--", path], false, true); });
                 }
             }
+            buttons.Children.Add(Gap(Rule(), 4, 5, 4, 5));
             Option("复制相对路径", "copy", () => Clipboard.SetText(path));
             Option("打开所在目录", "folder", () => Reveal(Directory.Exists(file) ? file : Path.GetDirectoryName(file)!));
-            dlg.ShowDialog();
+            menu.ShowDialog();
         }
-        async void Stage(bool include, List<Change> selection)
+
+        async void Stage(bool include, List<Change> selection, bool wholeList = false)
         {
-            if (busy || !Active()) return;
-            var paths = selection.Where(x => x.Staged != include).Select(x => x.Target).Distinct().ToArray();
-            if (paths.Length == 0) return;
-            if (paths.Any(x => x.EndsWith('/')) && !Confirm("包含目录", "目录操作会同时处理未选中的子项。只想提交部分文件时，请单独勾选文件。", "继续")) return;
-            reading?.Cancel();
-            if (await Do(include ? "加入提交清单" : "移出提交清单", async ct =>
+            if (!Active() || busy && !writing) return;
+            var items = selection.Where(x => x.Included != include).ToList();
+            if (items.Count == 0) return;
+            var paths = items.Select(x => x.Target).Distinct().ToArray();
+            if (!wholeList && paths.Any(x => x.EndsWith('/')) && !Confirm("包含目录", "目录操作会同时处理未选中的子项。只想提交部分文件时，请单独勾选文件。", "继续")) return;
+            if (!Active() || !rows.Contains(items[0])) return;
+            queue.Enqueue((include, paths));
+            foreach (var item in items) item.SetIncluded(include);
+            UpdateSelection();
+            UpdateTotals();
+            if (writing) return;
+            writing = true;
+            header.IsEnabled = bar.IsEnabled = columns.IsEnabled = submit.IsEnabled = false;
+            bool ok = await Do("更新提交清单", async ct =>
             {
-                foreach (var path in paths) p.Relative(Path.GetFullPath(path, p.Root));
-                var tmp = Path.GetTempFileName();
-                try
+                // Keep row input live. Serialize Lore writes and read back its authoritative state.
+                do
                 {
-                    await File.WriteAllLinesAsync(tmp, paths, ct);
-                    Log("更新清单", await Lore.Run(p.Root, ["--offline", include ? "stage" : "unstage", "--targets", tmp], ct));
-                }
-                finally { File.Delete(tmp); }
-            }, false)) Refresh(false);
+                    await Task.Delay(85, ct);
+                    while (queue.TryDequeue(out var batch))
+                    {
+                        var targets = batch.paths.AsEnumerable();
+                        while (queue.TryPeek(out var next) && batch.add == next.add)
+                            targets = targets.Concat(queue.Dequeue().paths);
+                        var unique = targets.Distinct().ToArray();
+                        foreach (var path in unique) p.Relative(Path.GetFullPath(path, p.Root));
+                        var tmp = Path.GetTempFileName();
+                        try
+                        {
+                            await File.WriteAllLinesAsync(tmp, unique, ct);
+                            Log("更新清单", await Lore.Run(p.Root, ["--offline", batch.add ? "stage" : "unstage", "--targets", tmp], ct));
+                        }
+                        finally { File.Delete(tmp); }
+                    }
+                    raw = await Lore.Run(p.Root, ["--offline", "status"], ct);
+                    var result = await Task.Run(() => Change.Parse(raw).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToList());
+                    if (queue.Count == 0) rows = result;
+                } while (queue.Count > 0);
+            }, false, true);
+            queue.Clear();
+            writing = false;
+            header.IsEnabled = bar.IsEnabled = columns.IsEnabled = true;
+            if (ok) { Filter(true); Motion.Pop((UIElement)included.Content); }
             else Refresh(true);
         }
         async void Submit()
@@ -464,11 +501,11 @@ partial class Shell
             dlg.Loaded += (_, _) => draft.Focus();
             draft.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && ok.IsEnabled) { e.Handled = true; dlg.DialogResult = true; } };
             if (dlg.ShowDialog() != true) return;
-            reading?.Cancel();
+
             if (await Do("本地提交", async ct =>
             {
                 var check = await Lore.Run(p.Root, ["--offline", "status"], ct);
-                if (!pending.SequenceEqual(Change.Parse(check).Where(x => x.Staged).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase)) || !raw.Split('\n').Take(2).SequenceEqual(check.Split('\n').Take(2)))
+                if (!pending.Select(x => (x.Path, x.Code)).SequenceEqual(Change.Parse(check).Where(x => x.Staged).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).Select(x => (x.Path, x.Code))) || !raw.Split('\n').Take(2).SequenceEqual(check.Split('\n').Take(2)))
                     throw new Exception("仓库或提交清单已经变化，请重新核对。");
                 Log("提交", await Lore.Run(p.Root, ["--offline", "commit", "--", draft.Text.Trim()], ct));
             }, false))

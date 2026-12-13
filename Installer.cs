@@ -9,7 +9,7 @@ namespace Studio;
 record Release(Version Number, string Url, string Digest, long Length);
 static class Installer
 {
-    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(5), DefaultRequestHeaders = { { "User-Agent", "HaniyaLora/1.2" } } };
+    static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(5), DefaultRequestHeaders = { { "User-Agent", "HaniyaLora/1.3" } } };
     public static string? Find()
     {
         if (File.Exists(Lore.Managed)) return Lore.Managed;

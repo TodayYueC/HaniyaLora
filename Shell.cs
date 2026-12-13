@@ -79,16 +79,7 @@ partial class Shell : Window
         b.Tag = kind switch { 1 => "Primary", 2 => "Flat", 3 => "Selected", _ => "Thin" };
         if (text == "") b.Width = 44;
         Feedback.SetCurve(b, new(text == "" || kind != 2 ? 22 : 14));
-        b.RenderTransformOrigin = new(.5, .5); var scale = new ScaleTransform(); b.RenderTransform = scale;
-        void Zoom(double value, int ms)
-        {
-            if (!SystemParameters.ClientAreaAnimation) return;
-            var transition = new System.Windows.Media.Animation.DoubleAnimation(value, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, transition); scale.BeginAnimation(ScaleTransform.ScaleYProperty, transition);
-        }
-        b.PreviewMouseLeftButtonDown += (_, _) => Zoom(.98, 140);
-        b.PreviewMouseLeftButtonUp += (_, _) => Zoom(1, 220);
-        b.MouseLeave += (_, _) => Zoom(1, 220);
+        Motion.Button(b);
         if (kind == 2 || text == "") b.Padding = new Thickness(text == "" ? 0 : 10, 0, text == "" ? 0 : 10, 0);
         System.Windows.Automation.AutomationProperties.SetName(b, text == "" ? tip : text);
         b.Click += (_, _) => { try { act(); } catch (Exception ex) { Error(ex); } };
@@ -220,7 +211,7 @@ partial class Shell : Window
     void Navigate(string next)
     {
         if (busy) return;
-        Palette.Fade(main); page = next; status.Text = "就绪"; crumb.Text = page + (current != null && page != "项目库" ? "     /     " + P.Name : "");
+        Motion.Enter(main); if (next != page) Motion.Enter(side, 7); page = next; status.Text = "就绪"; crumb.Text = page + (current != null && page != "项目库" ? "     /     " + P.Name : "");
         if (next != "工作区" || current == null) Sidebar();
         if (next == "项目库") { Library(); return; }
         if (next == "偏好设置") { Preferences(); return; }
@@ -252,10 +243,10 @@ partial class Shell : Window
         entries.Insert(0, $"{DateTime.Now:HH:mm:ss}    {op}     {current?.Name}\n" + (s.Length > 2400 ? s[..2400] + " …" : s));
         if (entries.Count > 120) entries.RemoveAt(120);
     }
-    async Task<bool> Do(string label, Func<CancellationToken, Task> run, bool stop = true)
+    async Task<bool> Do(string label, Func<CancellationToken, Task> run, bool stop = true, bool keepListInteractive = false)
     {
         if (busy) return false;
-        busy = true; main.IsEnabled = side.IsEnabled = false; status.Text = label + " …";
+        busy = true; main.IsEnabled = keepListInteractive; side.IsEnabled = false; status.Text = label + " …";
         progress.Visibility = Visibility.Visible; progress.IsIndeterminate = true;
         if (stop) cancel.Visibility = Visibility.Visible;
         using var source = cancellation = new();

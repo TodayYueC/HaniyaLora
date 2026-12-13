@@ -38,10 +38,10 @@ partial class Shell
         public event EventHandler? Loaded;
         public Button? DefaultButton;
 
-        public Sheet(Shell owner, string title, UIElement body, double width, double height, FrameworkElement? accessory)
+        public Sheet(Shell owner, string title, UIElement body, double width, double height, FrameworkElement? accessory, Point? anchor = null)
         {
             shell = owner;
-            shade = new Grid { Background = B("scrim") };
+            shade = new Grid { Background = anchor.HasValue ? new SolidColorBrush(Color.FromArgb(32, 10, 14, 21)) : B("scrim") };
             WindowChrome.SetIsHitTestVisibleInChrome(shade, true);
             KeyboardNavigation.SetTabNavigation(shade, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetControlTabNavigation(shade, KeyboardNavigationMode.Cycle);
@@ -49,13 +49,16 @@ partial class Shell
             dismiss.Width = dismiss.Height = 38;
             Feedback.SetCurve(dismiss, new CornerRadius(19));
             var tools = accessory == null ? H(dismiss) : Actions(accessory, dismiss);
-            var header = Dock(Txt(title, 21, White, true), right: tools);
+            var header = Dock(Txt(title, anchor.HasValue ? 14 : 21, White, true), right: tools);
             panel = new Ceramic
             {
-                Mode = "Sheet", CornerRadius = new(30), Padding = new(27, 22, 27, 28),
+                Mode = "Sheet",
+                CornerRadius = new(30),
+                Padding = anchor.HasValue ? new Thickness(15, 10, 15, 14) : new Thickness(27, 22, 27, 28),
                 Width = width,
-                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
-                Child = Dock(body, Gap(header, 0, 0, 0, 16))
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Child = Dock(body, Gap(header, 0, 0, 0, anchor.HasValue ? 5 : 16))
             };
             if (height > 0) panel.Height = height;
             shade.SizeChanged += (_, e) =>
@@ -64,11 +67,32 @@ partial class Shell
                 panel.MaxWidth = Math.Max(0, e.NewSize.Width - 64);
             };
             System.Windows.Automation.AutomationProperties.SetName(panel, title);
+            if (anchor is Point at)
+            {
+                panel.HorizontalAlignment = HorizontalAlignment.Left;
+                panel.VerticalAlignment = VerticalAlignment.Top;
+                panel.CornerRadius = new(20);
+                void Position()
+                {
+                    double x = Math.Clamp(at.X - 6, 14, Math.Max(14, shade.ActualWidth - panel.ActualWidth - 14));
+                    double y = Math.Clamp(at.Y - 10, 14, Math.Max(14, shade.ActualHeight - panel.ActualHeight - 14));
+                    panel.Margin = new(x, y, 0, 0);
+                }
+                shade.SizeChanged += (_, _) => Position();
+                panel.SizeChanged += (_, _) => Position();
+            }
             shade.Children.Add(panel);
-            shade.MouseLeftButtonDown += (_, e) => {
+            shade.MouseLeftButtonDown += (_, e) =>
+            {
                 if (ReferenceEquals(e.OriginalSource, shade)) { e.Handled = true; Close(); }
             };
-            shade.PreviewKeyDown += (_, e) => {
+            if (anchor.HasValue)
+            {
+                shade.PreviewMouseRightButtonDown += (_, e) => { e.Handled = true; Close(); };
+                KeyboardNavigation.SetDirectionalNavigation(shade, KeyboardNavigationMode.Cycle);
+            }
+            shade.PreviewKeyDown += (_, e) =>
+            {
                 if (e.Key == Key.Escape) { e.Handled = true; Close(); }
                 else if (e.Key == Key.Enter && e.OriginalSource is TextBox { AcceptsReturn: false } && DefaultButton != null)
                 {
@@ -89,13 +113,13 @@ partial class Shell
             open = true;
             try
             {
-                if (SystemParameters.ClientAreaAnimation)
+                if (Motion.Enabled)
                 {
                     var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
                     shade.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
                     var shift = new TranslateTransform();
                     panel.RenderTransform = shift;
-                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(215)) { EasingFunction = ease });
+                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
                 }
                 shade.UpdateLayout();
                 dismiss.Focus();

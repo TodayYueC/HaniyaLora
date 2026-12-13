@@ -152,11 +152,25 @@ class Settings
         return result;
     }
 }
-record Change(bool Staged, string Code, string Path)
+sealed class Change(bool staged, string code, string path) : System.ComponentModel.INotifyPropertyChanged
 {
+    public bool Staged { get; } = staged;
+    public string Code { get; } = code;
+    public string Path { get; } = path;
     public string Target => Code == "V" ? Path.Split(" -> ")[^1] : Path;
-    public string State => Staged ? "已暂存" : "待暂存";
-    public string Color => Staged ? "#63DFBB" : "#B5ACFF";
+    public bool Included { get; private set; } = staged;
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    public void SetIncluded(bool value)
+    {
+        Included = value;
+        PropertyChanged?.Invoke(this, new(nameof(Included)));
+        PropertyChanged?.Invoke(this, new(nameof(State)));
+    }
+    public string Name => System.IO.Path.GetFileName(Target.TrimEnd('/'));
+    public string Folder => Code == "V" ? Path : System.IO.Path.GetDirectoryName(Target.TrimEnd('/'))?.Replace('\\', '/') ?? "";
+    public Brush Tone => Palette.Brush(Code switch { "A" => "added", "D" => "removed", _ => "B8AEFF" });
+    public Image Icon => Art.Icon(Kind switch { "目录" => "folder", "源码" => "code", "关卡" => "image", "资产" => "box", "配置" => "sliders", _ => "note" }, 17, "A1ABC3");
+    public string State => Included ? "移出提交清单" : "加入提交清单";
     public string Type => Code switch { "A" => "新增", "D" => "删除", "M" => "修改", "R" or "V" => "移动", _ => Code };
     public string Kind => System.IO.Path.GetExtension(Path).ToLowerInvariant() switch { ".umap" => "关卡", ".uasset" => "资产", ".ini" or ".uproject" or ".uplugin" => "配置", ".cs" or ".cpp" or ".h" or ".hpp" => "源码", _ => Path.EndsWith('/') ? "目录" : "文件" };
     public static List<Change> Parse(string raw)
@@ -180,7 +194,7 @@ static class Lore
     public static async Task<string> Run(string root, string[] args, CancellationToken token)
     {
         var psi = new ProcessStartInfo(Exe) { UseShellExecute = false, WorkingDirectory = root, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
-        psi.Environment["NO_COLOR"] = "1"; psi.Environment["LORE_USER_AGENT"] = "HaniyaLora/1.2";
+        psi.Environment["NO_COLOR"] = "1"; psi.Environment["LORE_USER_AGENT"] = "HaniyaLora/1.3";
         foreach (var a in new[] { "--no-pager", "--non-interactive" }.Concat(args)) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new Exception("无法运行 Lore");
         p.StandardInput.Close();

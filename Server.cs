@@ -10,7 +10,7 @@ partial class Shell
         {
             string s = Lore.Url(host.Text, false);
             if (!Trust(s)) return "";
-            prefs.Server = s; prefs.Save(); status.Text = "已保存服务器地址"; return s;
+            prefs.Server = s; prefs.Save(); status.Text = "已保存首选地址，未修改项目关联"; return s;
         }
         void Login()
         {
@@ -19,7 +19,7 @@ partial class Shell
             psi.ArgumentList.Add("login"); psi.ArgumentList.Add(s); Process.Start(psi);
             status.Text = "已启动 Lore 官方登录流程。完成后可浏览仓库。";
         }
-        var connection = Box(V(Gap(Txt("默认服务器", 16, White, true), 0, 0, 0, 10),
+        var connection = Box(V(Gap(Txt("HaniyaLora 首选服务器", 16, White, true), 0, 0, 0, 10),
             Gap(Note("填写根地址，例如 lores://studio.example.com:41337。登录凭据由 Lore CLI 管理。"), 0, 0, 0, 16),
             Dock(host, right: Gap(Actions(Btn("保存", "", () => SaveServer()), Btn("登录", "\uE77B", Login),
                 Btn("浏览仓库", "\uE8B7", () => { var s = SaveServer(); if (s != "") Op("远端仓库", ["repository", "list", s], false, true, AppContext.BaseDirectory, true); }, 1)), 10))));
@@ -34,6 +34,7 @@ partial class Shell
             }
             else if (P.Remote == "")
             {
+                info.Children.Add(Gap(Note("当前为本地仓库，可以离线提交。UE 的 Lore 插件登录需要仓库关联的服务器地址，单独保存上方地址不会让编辑器联机。"),0,0,0,10));
                 info.Children.Add(Note("为离线仓库创建同 ID 的新远端，并备份本地配置。此操作不会上传提交。请先切回 main 分支。"));
                 info.Children.Add(Gap(Actions(Btn("关联新远端", "\uE71B", Bind, 1)), 0, 16));
             }

@@ -60,18 +60,11 @@ record Palette(string Name, string Base, string Shade, string Ink, string Second
     public static void Apply(int n, bool night)
     {
         Current = Pick(n, night);
-        foreach (var (name, b) in brushes.ToArray()) { if (b.IsFrozen) brushes[name] = new(Current.Role(name)); else b.Color = Current.Role(name); }
+        foreach (var (name, b) in brushes.ToArray()) { if (b.IsFrozen) brushes[name] = new(Current.Role(name)); else Motion.Tint(b,Current.Role(name)); }
         foreach (var key in new[] { "EEF1FA", "A1ABC3", "B8AEFF", "hover", "selected", "2A3142", "focus", "press", "191E2B" })
             Application.Current.Resources[key] = Brush(key).Clone();
     }
-    public static void Fade(UIElement e)
-    {
-        if (!SystemParameters.ClientAreaAnimation) return;
-        var k = new DoubleAnimationUsingKeyFrames();
-        k.KeyFrames.Add(new DiscreteDoubleKeyFrame(.22, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        k.KeyFrames.Add(new SplineDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), new KeySpline(.2, .8, .2, 1)));
-        e.BeginAnimation(UIElement.OpacityProperty, k);
-    }
+
 }
 
 public class Ceramic : Border

@@ -27,6 +27,7 @@ partial class Shell
             {
                 var restoreFocus = selector.IsKeyboardFocusWithin;
                 selector.Content = ThemeChoices();
+                Motion.Enter(selector,5);
                 if (restoreFocus && focus != null)
                 {
                     selector.UpdateLayout();
