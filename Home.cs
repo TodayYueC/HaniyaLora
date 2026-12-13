@@ -23,7 +23,7 @@ partial class Shell
             Gap(Note("仅用于新建离线仓库。远端仓库使用 Lore 登录身份，可在「服务器」中切换。"), 0, 8, 0, 12), Rule(),
             Gap(Dock(Txt("发现 UE 最近项目", 15, White, true), right: Actions(Btn("恢复隐藏的项目", "", () => { prefs.Hidden.Clear(); prefs.Save(); Reload(); }, 2), toggle)), 0, 14)));
         name.Width = 190;
-        var body = Gap(V(block, Gap(theme, 0, 22), Gap(who, 0, 22), Gap(Note("HaniyaLora  1.3.1     ·     Haniya Relief UI     ·     使用 MiSans 字体"), 8, 20)), 18, 15, 18, 22);
+        var body = Gap(V(block, Gap(theme, 0, 22), Gap(who, 0, 22), Gap(Note("HaniyaLora  1.3.2     ·     Release 0.1     ·     Haniya Relief UI     ·     使用 MiSans 字体"), 8, 20)), 18, 15, 18, 22);
         main.Content = Dock(Gap(Scroll(body), -18, 0, -18), Header("偏好设置", Btn("Lore 文档", "note", () => Launch("https://epicgames.github.io/lore/"))));
     }
     void Library()

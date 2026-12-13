@@ -119,6 +119,15 @@
    <TextBlock Text="{Binding Code}" TextWrapping="Wrap" Foreground="{Binding Ink}" FontSize="13" VerticalAlignment="Center" Padding="1,2,4,2"/>
   </DockPanel>
  </DataTemplate>
+ <DataTemplate x:Key="BackupFile">
+  <DockPanel Height="34" ToolTip="{Binding Target}">
+   <TextBlock DockPanel.Dock="Right" Text="{Binding Team}" TextAlignment="Right" Width="100" FontSize="13" Foreground="{DynamicResource B8AEFF}" VerticalAlignment="Center"/>
+   <TextBlock Text="{Binding Type}" Foreground="{Binding Tone}" Width="54" VerticalAlignment="Center"/>
+   <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" Foreground="{DynamicResource A1ABC3}" VerticalAlignment="Center" Margin="10,0"/>
+   <ContentControl Content="{Binding Icon}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   <TextBlock Text="{Binding Target}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
+ </DataTemplate>
  <DataTemplate x:Key="Change">
   <Grid Height="29">
    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>

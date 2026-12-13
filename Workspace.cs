@@ -62,10 +62,18 @@ partial class Shell
         list.SelectionChanged += (_, _) => { if (list.SelectedItem is string s) Show(s); };
         list.SelectedIndex = 0;
     }
+    sealed record BranchEntry(string Name, bool Here)
+    {
+        public override string ToString()
+        {
+            var label = PersonalBranch.Candidate(Name) ? Name[..^33] + " · " + Name[^32..^26] + "…" : Name;
+            return (Here ? "●  " : "    ") + label;
+        }
+    }
     void Branches()
     {
         var list = new ListBox(); var detail = new ContentControl(); bool remoteList = false;
-        string? Selected() => (list.SelectedItem as string)?.TrimStart('*', ' ').Trim();
+        string? Selected() => (list.SelectedItem as BranchEntry)?.Name;
         var create = Btn("新建分支", "\uE710", () =>
         {
             var name = Ask("新建分支", "以当前版本为起点，新建后自动切换。", "创建", "");
@@ -83,10 +91,10 @@ partial class Shell
         {
             string info = "";
             if (!await Do("查询分支", async ct => info = await Lore.Run(P.Root, [remote ? "--remote" : "--offline", "branch", "list"], ct))) return;
-            list.ItemsSource = info.Split('\n').Where(x => x.StartsWith('*') || x.StartsWith("  ")).Select(x => x.TrimEnd()).ToList();
+            list.ItemsSource = info.Split('\n').Where(x => x.StartsWith('*') || x.StartsWith("  ")).Select(x => new BranchEntry(x[2..].TrimEnd(), x.StartsWith('*'))).ToList();
             remoteList = remote; local.IsEnabled = merge.IsEnabled = false;
             detail.Content = Output(info);
-            if (list.Items.Count > 0) list.SelectedItem = list.Items.Cast<string>().FirstOrDefault(x => x.StartsWith('*')) ?? list.Items[0];
+            if (list.Items.Count > 0) list.SelectedItem = list.Items.Cast<BranchEntry>().FirstOrDefault(x => x.Here) ?? list.Items[0];
             else if (remote) detail.Content = Output(info + "\n\n可使用 Lore CLI 检出远端分支。");
         }
         var remotes = Btn("远端分支", "\uE753", () => Load(true)); remotes.IsEnabled = P.Remote != "";
@@ -99,17 +107,23 @@ partial class Shell
         list.SelectionChanged += async (_, _) =>
         {
             if (Selected() is not string name) return;
-            var here = (list.SelectedItem as string)?.StartsWith('*') == true;
+            var here = list.SelectedItem is BranchEntry { Here: true };
             local.IsEnabled = merge.IsEnabled = !remoteList && !here;
             string raw = "";
             if (!await Do("读取分支", async ct => raw = await Lore.Run(P.Root, [remoteList ? "--remote" : "--offline", "branch", "info", "--", name], ct))) return;
-            var title = Dock(Txt(name, 20, White, true), right: Badge(remoteList ? "远端" : here ? "当前分支" : "本地分支"));
+            bool personal = Regex.IsMatch(raw, @"(?im)^\s*Category: personal\s*$");
+            var parentName = Regex.Match(raw, @"(?m)^\s*Parent: (.+) at ").Groups[1].Value;
+            var title = Dock(Txt(personal ? parentName + " · 个人备份" : name, 20, White, true), right: Badge(remoteList ? "远端" : here ? "当前分支" : "本地分支"));
+            title.ToolTip = name;
             var lines = V(title, Gap(Rule(), 0, 16, 0, 12));
+            if (personal) lines.Children.Add(Gap(Note("UE 在这里备份修改。团队成员从 " + parentName + " 更新时，只能拿到已检入的内容。"), 0, 0, 0, 12));
             foreach (var l in raw.Split('\n').Skip(1))
             {
                 var fields = l.Trim().Split(": ", 2); if (fields.Length < 2) continue;
+                if (fields[0] == "Category") continue;
                 var key = fields[0] switch { "Latest" => "本地版本", "Parent" => "父分支", "Remote Latest" => "远端版本", "Scope" => "作用域", "Creator" => "创建者", "Created" => "创建时间", "ID" => "分支 ID", _ => fields[0] };
                 var val = fields[1].Trim(); if (val.Length == 64 && val.All(c => c == '0')) val = fields[0] == "Latest" ? "未读取" : "尚未推送";
+                if (fields[0] == "Remote Latest" && !remoteList && val == "尚未推送") val = "请在服务器页检查";
                 if (fields[0] == "Scope") val = val.Split(" (")[0];
                 if (fields[0] == "Created" && DateTimeOffset.TryParse(val, out var dt)) val = dt.LocalDateTime.ToString("yyyy-MM-dd   HH:mm");
                 var label = Txt(key, 13, Muted); label.Width = 94;

@@ -45,6 +45,7 @@ partial class Shell
         var area = new Grid(); area.Children.Add(changes); area.Children.Add(empty);
         List<Change> rows = [], visible = [];
         string raw = "";
+        PersonalBranch? personal = null;
         var queue = new Queue<(bool add, string[] paths)>();
         bool writing = false;
         int browseId = 0;
@@ -70,10 +71,11 @@ partial class Shell
             V(Gap(Rule(), 4, 8, 4, 8), railFooter));
         var history = Tool("已提交", "clock", () => { });
         var toolbar = new List<FrameworkElement> { Tool("", "refresh", () => Navigate("工作区"), 2, "重新扫描  F5") };
+        var upload = Tool("推送", "upload", Push, 0);
         if (online)
         {
             toolbar.Add(Tool("同步", "download", Sync, 0));
-            toolbar.Add(Tool("推送", "upload", Push, 0));
+            toolbar.Add(upload);
             toolbar.Add(Tool("", "lock", () => Navigate("文件锁"), 2, "文件锁"));
         }
         else if (managed) toolbar.Add(Tool("本地仓库", "db", () => Navigate("服务器"), 2, "本地可提交。UE 联机需关联 Lore 服务器"));
@@ -109,7 +111,11 @@ partial class Shell
             if (i == 3) label.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn(label, i); labels.Children.Add(label);
         }
-        var upper = Dock(area, V(bar, Gap(columns, 0, 7, 0, 7), Rule(), labels), V(Gap(Rule(), 0, 6, 0, 12), ops));
+        var backed = Tool("查看已备份文件", "folder", () => { if (personal != null) ShowPersonal(p, personal); }, 0);
+        var what = Note("");
+        var banner = Gap(Dock(what, right: Gap(backed, 12)), 0, 0, 0, 12);
+        banner.Visibility = Visibility.Collapsed;
+        var upper = Dock(area, V(banner, bar, Gap(columns, 0, 7, 0, 7), Rule(), labels), V(Gap(Rule(), 0, 6, 0, 12), ops));
         var board = Box(managed ? upper : Dock(V(Gap(Note("双击左侧文件查看内容或属性，右键可定位和复制路径。"), 6, 18)), SetupPanel()), PanelBg, 18, 23);
         var pages = new ContentControl { Content = board }; var lastPalette = Palette.Current;
         var view = Dock(pages, Gap(header, 0, 0, 0, 16));
@@ -335,8 +341,8 @@ partial class Shell
             selectedCount.Text = $"{checkedCount} / {visible.Count}";
             included.Content = Txt("已勾选  " + n, 13, state.CheckedOnly ? Lilac : White, true);
             included.Tag = state.CheckedOnly ? "Selected" : "Flat";
-            title.Text = "待提交  " + rows.Count;
-            submit.Content = H(Gap(I("send", 17, "onPrimary"), 0, 0, 7), Txt($"提交 {n} 项…", 13, "onPrimary", true));
+            title.Text = (personal == null ? "待提交  " : "本地改动  ") + rows.Count;
+            submit.Content = H(Gap(I("send", 17, "onPrimary"), 0, 0, 7), Txt(personal == null ? $"提交 {n} 项…" : $"存到本地 {n} 项…", 13, "onPrimary", true));
             submit.IsEnabled = n > 0 && !writing;
         }
         void Filter(bool preserve = false)
@@ -364,7 +370,7 @@ partial class Shell
             clear.IsEnabled = state.Scope != "" || q != "" || state.CheckedOnly;
             location.Text = (state.Scope == "" ? "整个项目" : state.Scope) + "   /   " + visible.Count + " 项";
             location.ToolTip = state.Scope;
-            empty.Text = rows.Count == 0 ? "本地没有待提交的更改" : visible.Count == 0 ? "没有匹配项，按 Esc 清除筛选" : "";
+            empty.Text = rows.Count == 0 ? personal == null ? "本地没有待提交的更改" : "没有新的本地改动。已备份的文件请在上方查看。" : visible.Count == 0 ? "没有匹配项，按 Esc 清除筛选" : "";
             var prior = preserve ? Selected().Select(x => x.Target).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
             var scroll = Descendant<ScrollViewer>(changes);
             var offset = scroll?.VerticalOffset ?? 0;
@@ -389,10 +395,19 @@ partial class Shell
             {
                 raw = await Lore.Run(p.Root, scan ? ["--offline", "status", "--scan"] : ["--offline", "status"], ct);
                 rows = await Task.Run(() => Change.Parse(raw).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToList());
+                personal = null;
+                var currentBranch = Regex.Match(raw, @"(?m)^On branch (.+) revision \d+").Groups[1].Value;
+                try { personal = await PersonalBranch.Read(p, currentBranch, ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log("识别个人备份", ex.Message); }
             })) { rows = []; Filter(); empty.Text = "扫描未完成，请按 F5 重试"; return; }
             var m = Regex.Match(raw, @"(?m)^On branch (.+) revision (\d+)");
             var branch = m.Success ? m.Groups[1].Value : "分支";
-            rev.Content = H(Gap(I("branch", 18, Lilac), 0, 0, 8), Txt(ShortName(branch, 13) + (m.Success ? "   ·   R" + m.Groups[2].Value : ""), 13, White, true), Gap(I("chevD", 15), 7));
+            banner.Visibility = personal == null ? Visibility.Collapsed : Visibility.Visible;
+            what.Text = personal == null ? "" : $"UE 已启用个人分支。要让团队从 {personal.Parent} 获取修改，请在 UE 点击「检入变更」。";
+            upload.Content = H(Gap(I("upload", 18, Lilac), 0, 0, 7), Txt(personal == null ? "推送" : "上传备份"));
+            upload.ToolTip = personal == null ? "推送当前分支" : "上传个人版本，不会更新 " + personal.Parent;
+            System.Windows.Automation.AutomationProperties.SetName(upload, personal == null ? "推送" : "上传备份");
+            rev.Content = H(Gap(I("branch", 18, Lilac), 0, 0, 8), Txt((personal == null ? ShortName(branch, 13) : ShortName(personal.Parent, 8) + " 个人备份") + (m.Success ? "   ·   R" + m.Groups[2].Value : ""), 13, White, true), Gap(I("chevD", 15), 7));
             rev.ToolTip = branch + "  ·  管理分支";
             Filter(); Motion.Enter(area, 7);
         }
@@ -490,7 +505,7 @@ partial class Shell
             draft.VerticalContentAlignment = VerticalAlignment.Top; draft.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             var files = new ListBox { ItemsSource = pending.Select(x => x.Type + "    " + x.Path).ToList() };
             var shown = visible.ToHashSet(); int hidden = pending.Count(x => !shown.Contains(x));
-            var caption = Note($"{p.Name}   ·   共 {pending.Count} 项" + (hidden == 0 ? "" : $"    包含筛选隐藏的 {hidden} 项") + "\n只提交已暂存的内容，推送需要单独操作。");
+            var caption = Note($"{p.Name}   ·   共 {pending.Count} 项" + (hidden == 0 ? "" : $"    包含筛选隐藏的 {hidden} 项") + (personal == null ? "\n只提交已暂存的内容，推送需要单独操作。" : $"\n只保存到本机个人分支。要交给团队，请在 UE 中选择「检入变更」。"));
             var form = V(Gap(caption, 0, 0, 0, 12), Txt("提交说明", 14, White, true), Gap(draft, 0, 8, 0, 14), Gap(Rule(), 0, 0, 0, 6));
             var footer = H(); footer.HorizontalAlignment = HorizontalAlignment.Right;
             var dlg = Modal("核对提交清单", Dock(files, form, Gap(footer, 0, 12)), 640, 550);

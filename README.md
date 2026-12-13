@@ -2,6 +2,10 @@
 
 用 Windows 原生桌面界面管理 Unreal Engine 项目的 [Lore](https://github.com/EpicGames/lore) 版本历史。可以先在本地提交，等团队服务器就绪后再关联远端并推送。
 
+**[下载 Windows x64 安装包](https://github.com/TodayYueC/HaniyaLora/releases/latest)**　按当前用户安装，内置 .NET 桌面运行时。首次启动时按需下载官方 Lore 客户端。
+
+在 UE 里启用保存时自动备份后，地图可能已经进入个人分支。在「工作区 → 查看已备份文件 → 核对团队版本」可查看哪些文件仍与团队版本不同。要交给队友，在 UE 里点「检入变更」，核对文件后再确认。详见[官方 UE 指南](https://epicgames.github.io/lore/tutorials/getting-started-with-lore-for-unreal-editor/)。
+
 ![工作区与变更清单](docs/workspace.png)
 
 ## 使用场景
@@ -39,6 +43,16 @@ dotnet publish ./HaniyaLora.csproj -c Release -o publish
 首次使用可先在「偏好设置」检测 Lore，再从「项目库」添加工程。添加工程只会登记路径，创建仓库和推送需要单独操作。首次提交前请检查 `.loreignore` 和待提交列表，排除密钥与本地配置。
 
 详见[使用指南](GUIDE.md)，包括离线仓库接入服务器、忽略规则、历史查询范围和快捷键。服务器需要自行部署。
+
+## 构建安装包
+
+安装 Inno Setup 7.1.1 并将 ISCC.exe 加入 PATH，在仓库根目录运行以下 PowerShell 7 命令。也可以通过 `-Compiler` 指定编译器路径。
+
+```powershell
+./installer/Build.ps1
+```
+
+安装包和 SHA-256 校验文件位于 `publish/installer`。发布标签 v0.1 对应客户端内部版本 1.3.2。
 
 ## 许可与致谢
 

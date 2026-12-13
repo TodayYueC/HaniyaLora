@@ -2,12 +2,14 @@ namespace Studio;
 
 record RemoteState(string Branch, string Local, string Head, string Remote, string Tip, string Raw)
 {
+    public PersonalBranch? Personal { get; init; }
+    public string DisplayBranch => Personal == null ? Branch : Personal.Parent + " 个人备份";
     public bool Same => Head == Tip && Tip.Length > 0;
     public bool Ahead => !Same && Raw.Contains("Local branch is ahead of remote");
     public bool Behind => !Same && Raw.Contains("Local branch is behind remote");
-    public string Summary => Same ? "已同步" : Ahead ? "有本地提交待推送" : Behind ? "远端有更新" :
+    public string Summary => Same ? Personal == null ? "已同步" : "个人备份已上传，团队版本请另行核对" : Ahead ? "有本地提交待推送" : Behind ? "远端有更新" :
         Remote == "" ? "未找到远端分支" : "分支版本不同，请检查历史";
-    public string Versions => $"{Branch}     ·     本地 R{Local}     /     远端 " + (Remote == "" ? "—" : "R" + Remote);
+    public string Versions => $"{DisplayBranch}     ·     本地 R{Local}     /     远端 " + (Remote == "" ? "—" : "R" + Remote);
     public static bool AuthFailure(string raw) => Regex.IsMatch(raw,
         @"(?i)not logged in|not authenticated|unauthenticated|^Lore · 16\b");
     public static RemoteState Parse(string raw)
@@ -30,7 +32,8 @@ static partial class Lore
     {
         string[] options = identity == null ? [] : ["--identity", identity];
         var result = await Run(p.Root, [.. options, "status", "--revision-only"], ct);
-        return RemoteState.Parse(result);
+        var state = RemoteState.Parse(result);
+        return state with { Personal = await PersonalBranch.Read(p, state.Branch, ct) };
     }
 
     // Only touch top-level keys in the standard config written by Lore.

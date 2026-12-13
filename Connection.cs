@@ -105,15 +105,15 @@ partial class Shell
             display?.Invoke(before);
             if (before.Same || before.Behind)
             {
-                var reason = before.Same ? "本地和远端版本一致，没有需要推送的提交。" : "请保存工作文件，检查本地改动后再同步。";
+                var reason = before.Same && before.Personal != null ? "要让团队获取这些修改，请在 UE 点击「检入变更」。" : before.Same ? "本地和远端版本一致，没有需要推送的提交。" : "请保存工作文件，检查本地改动后再同步。";
                 status.Text = before.Summary;
                 if (display == null || before.Behind)
                     Modal(before.Summary, V(Txt(before.Versions, 15, White, true), Gap(Note(reason), 0, 12))).ShowDialog();
                 return;
             }
             if (!Confirm("推送当前分支", p.Name + "   /   " + ProjectAccount(p) + "\n" + p.Remote +
-                "\n\n" + before.Versions + "\n将上传该分支尚未推送的提交，不包含未提交的修改。", "推送")) return;
-            if (!await Do("推送 " + before.Branch, async ct =>
+                "\n\n" + before.Versions + (before.Personal == null ? "\n将上传该分支尚未推送的提交，不包含未提交的修改。" : "\n只上传个人备份。要交给团队，请在 UE 点击「检入变更」。"), "推送")) return;
+            if (!await Do("推送 " + before.DisplayBranch, async ct =>
             {
                 if (File.ReadAllText(p.Config) != config) throw new Exception("项目配置已更改，请重新检查状态。");
                 var local = await Lore.Run(p.Root, ["--offline", "status", "--revision-only"], ct);
@@ -129,7 +129,7 @@ partial class Shell
             }
             display?.Invoke(after);
             bool verified = after.Branch == before.Branch && after.Tip == before.Head;
-            status.Text = verified ? $"已推送并验证    {before.Branch}    R{before.Local}" : "远端版本与预期不同，请检查历史。";
+            status.Text = verified ? $"已推送并验证    {before.DisplayBranch}    R{before.Local}" : "远端版本与预期不同，请检查历史。";
             if (!verified || display == null)
                 Modal(status.Text, V(Txt(p.Name, 16, White, true), Gap(Note(after.Versions), 0, 10))).ShowDialog();
         }

@@ -1,6 +1,15 @@
-# HaniyaLora 1.3.1
+# HaniyaLora 1.3.2 · Release 0.1
 
-适用于 Windows x64 的独立 Lore 桌面客户端。在发布目录双击 **HaniyaLora.exe** 启动。应用使用 .NET 10 桌面运行时，界面由原生 WPF 控件绘制。
+适用于 Windows x64 的独立 Lore 桌面客户端。从开始菜单或桌面打开 **HaniyaLora**。安装包内置 .NET 10 桌面运行时，界面由原生 WPF 控件绘制。
+
+## 在 UE 里做地图时
+
+1. 开工前在 UE 同步最新版本。修改已有资产时按项目要求签出。
+2. 保存地图。启用「保存时自动备份」后，UE 的 Lore 插件会在后台尝试把修改存到个人分支，名称通常是 main 加一串标识符。保存后可能仍在上传。
+3. 在 HaniyaLora 按 F5 刷新。「本地改动」仅列出尚未记录的新变化。「查看已备份文件」列出个人分支相对分叉点的变化，点击「核对团队版本」会与服务器上对应的团队分支比较。已上传的个人备份无需再次本地提交。
+4. 交给队友时，在 UE 里点「检入变更」，选中要提交的地图及关联资产，写说明并确认。完成后队友同步团队分支即可收到。HaniyaLora 的「上传备份」只更新个人分支。
+
+[官方 UE 工作流](https://epicgames.github.io/lore/tutorials/getting-started-with-lore-for-unreal-editor/)
 
 ## 第一次使用
 
